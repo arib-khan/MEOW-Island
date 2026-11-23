@@ -38,3 +38,8 @@ The in-app "Update blocklist" button downloads the same list directly from its s
 
 All packages installed through `npm install` (React, React Native, Expo and their dependencies) remain under their own licences
 (mostly MIT). See each package's `LICENSE` file inside `node_modules`.
+
+Added with the UI redesign:
+
+- **lucide-react-native** (icons), ISC licence. Icon artwork is from the Lucide project (https://lucide.dev), also ISC, with parts derived from Feather (MIT).
+- **react-native-svg** (vector drawing for the progress ring and cat mascot), MIT licence.

@@ -94,7 +94,7 @@ export default function Gallery({ back }: { back: () => void }) {
   const st = lib?.settings; const tr = lib?.transfer; const sending = tr?.state === 'sending';
   const hasGallery = !!lib?.device.hasGallery; const oldFw = !!lib && lib.connected && !hasGallery;
   const missing = photos.filter((p) => !p.onDevice).length;
-  const cell = Math.max(80, Math.floor((width - 64 - 16) / 3)); const cellH = Math.round((cell * 4) / 3);
+  const cell = Math.max(80, Math.floor((width - 72 - 16) / 3)); const cellH = Math.round((cell * 4) / 3);
   const avg = photos.length ? Math.round((lib?.totalBytes ?? 0) / photos.length) : 0;
   const full = photos.length >= (lib?.max ?? 24);
 

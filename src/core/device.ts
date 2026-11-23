@@ -85,3 +85,22 @@ export function wifiProblem(ssid: string, pass: string): string | null {
 }
 
 export function signalBars(rssi: number): number { return rssi >= -60 ? 3 : rssi >= -75 ? 2 : rssi >= -90 ? 1 : 0; }
+
+/**
+ * Visual state of the link, used for the colour of the Device screen.
+ * connected = success (green), connecting/pairing = primary (violet), reconnecting = accent (pink), disconnected/unpaired = muted (grey), any error = error (red).
+ */
+export type DeviceTone = 'success' | 'primary' | 'accent' | 'muted' | 'error';
+export function deviceTone(d: DeviceState): DeviceTone {
+  if (d.state === 'bluetooth_off' || d.state === 'no_permission') return 'error';
+  if (d.state === 'connected') return 'success';
+  if (d.error || d.bondProblem) return 'error';
+  if (d.state === 'connecting' || d.state === 'pairing') return 'primary';
+  if (d.state === 'reconnecting') return 'accent';
+  return 'muted';
+}
+/** Short badge text; an error overrides the plain disconnected wording. */
+export function deviceBadge(d: DeviceState): string {
+  if (deviceTone(d) === 'error' && d.state !== 'bluetooth_off' && d.state !== 'no_permission') return 'Connection error';
+  return statusLabel(d).text;
+}

@@ -19,3 +19,5 @@ export const saveTimer = (label: string, endAt: number) => db.runAsync('INSERT I
 export const activeTimers = () => db.getAllAsync<{id:number;label:string;endAt:number}>('SELECT * FROM timers WHERE endAt>?',[Date.now()]);
 export const setLimit = (pkg: string, m: number) => db.runAsync('INSERT OR REPLACE INTO limits VALUES(?,?)',[pkg,m]);
 export const getLimits = () => db.getAllAsync<{pkg:string;limitMin:number}>('SELECT * FROM limits');
+/** Completed reminders (done=1), newest first. Read-only addition: the schema is unchanged. */
+export const listCompletedReminders = () => db.getAllAsync<Reminder>('SELECT * FROM reminders WHERE done=1 ORDER BY at DESC LIMIT 100');
