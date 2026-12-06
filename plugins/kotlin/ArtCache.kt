@@ -11,9 +11,9 @@ import java.util.concurrent.Executors
 /**
  * Phone-side album-art cache: a small in-memory LRU plus a bounded on-disk store of ready-to-send 80x80 RGB565 images.
  *
- * The cache key is the stable identity of the track (package + track id when the player exposes one + normalised title, artist and
- * album), so replaying a song shows its cover without decoding or scaling anything again and without asking the player for the
- * bitmap. Disk writes and bitmap scaling happen on one background thread; the BLE link only ever receives the finished 12 800
+ * DeviceLink keys it by a fingerprint of the cover's pixels (not by the track name): the same cover is stored once however many tracks
+ * use it, and a cover that a player has not swapped yet can never be filed under the next track's name. Replaying a song finds its cover
+ * here without scaling anything again. Disk writes and bitmap scaling happen on one background thread; the BLE link only ever receives the finished 12 800
  * bytes. The ESP32's own art buffer is RAM-only, so the phone decides whether a transfer is still needed (it compares the CRC in
  * the device status with the cached bytes).
  */
@@ -32,6 +32,19 @@ object ArtCache {
 
     @Volatile var hits = 0; private set
     @Volatile var misses = 0; private set
+
+    /** Cheap content hash of a small bitmap (the 96x96 cover = 9 216 pixels): changes exactly when the picture changes, whatever the track name does. */
+    fun fingerprint(b: Bitmap): Int {
+        val w = b.width; val h = b.height
+        if (w <= 0 || h <= 0 || b.isRecycled) return 0
+        return try {
+            val px = IntArray(w * h)
+            b.getPixels(px, 0, w, 0, 0, w, h)
+            var x = 17
+            for (p in px) x = 31 * x + p
+            if (x == 0) 1 else x
+        } catch (e: Exception) { 0 }
+    }
 
     fun memory(key: String): ByteArray? = synchronized(this) { mem[key] }
 
@@ -90,28 +103,48 @@ object ArtCache {
         exec.execute { try { write(dir(app), key, bytes) } catch (e: Exception) { } }
     }
 
-    /** 80x80 RGB565 little-endian, transparent pixels composited on the display's black background. */
+    /**
+     * 80x80 RGB565 little-endian, transparent pixels composited on the display's black background.
+     * Covers are cropped to a square from the centre (so a 16:9 thumbnail is not stretched) and shrunk in halving steps: one bilinear step from
+     * 640 px straight to 80 px skips most source pixels and aliases badly. Channels are rounded to 5/6/5 bits, not truncated, so gradients keep
+     * their brightness.
+     */
     fun encode(source: Bitmap): ByteArray? {
         if (source.isRecycled) return null
-        var scaled: Bitmap? = null
+        val temps = ArrayList<Bitmap>()
         return try {
-            scaled = if (source.width == ART && source.height == ART) source else Bitmap.createScaledBitmap(source, ART, ART, true)
+            var cur: Bitmap = source
+            val side = minOf(cur.width, cur.height)
+            if (side <= 0) return null
+            if (cur.width != cur.height) {
+                val sq = Bitmap.createBitmap(cur, (cur.width - side) / 2, (cur.height - side) / 2, side, side)
+                if (sq !== cur) { temps.add(sq); cur = sq }
+            }
+            while (cur.width >= ART * 2) {
+                val n = Bitmap.createScaledBitmap(cur, maxOf(cur.width / 2, ART), maxOf(cur.height / 2, ART), true)
+                if (n === cur) break
+                temps.add(n); cur = n
+            }
+            if (cur.width != ART || cur.height != ART) {
+                val n = Bitmap.createScaledBitmap(cur, ART, ART, true)
+                if (n !== cur) { temps.add(n); cur = n }
+            }
             val px = IntArray(ART * ART)
-            scaled.getPixels(px, 0, ART, 0, 0, ART, ART)
+            cur.getPixels(px, 0, ART, 0, 0, ART, ART)
             val out = ByteArray(BYTES)
             for (i in px.indices) {
                 val c = px[i]
                 val a = Color.alpha(c)
                 var r = Color.red(c); var g = Color.green(c); var b = Color.blue(c)
                 if (a < 255) { r = r * a / 255; g = g * a / 255; b = b * a / 255 }
-                val v = ((r shr 3) shl 11) or ((g shr 2) shl 5) or (b shr 3)
+                val v = (((r * 31 + 127) / 255) shl 11) or (((g * 63 + 127) / 255) shl 5) or ((b * 31 + 127) / 255)
                 out[2 * i] = v.toByte(); out[2 * i + 1] = (v shr 8).toByte()
             }
             out
         } catch (e: Exception) {
             null
         } finally {
-            if (scaled != null && scaled !== source) try { scaled.recycle() } catch (e: Exception) { }
+            for (t in temps) if (t !== source) try { t.recycle() } catch (e: Exception) { }
         }
     }
 

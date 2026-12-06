@@ -148,7 +148,9 @@ static void bleBegin() {
   bleServer->setCallbacks(&bleServerCb);
   bleServer->advertiseOnDisconnect(true);
   NimBLEService* svc = bleServer->createService(BLE_SERVICE_UUID);
-  bleRx = svc->createCharacteristic(BLE_RX_UUID, NIMBLE_PROPERTY::WRITE | NIMBLE_PROPERTY::WRITE_ENC | NIMBLE_PROPERTY::WRITE_AUTHEN);
+  // WRITE_NR: the phone may send image chunks without waiting for a response per packet (several packets per connection event). Frames are still
+  // acknowledged at the protocol level by the status notifications, so nothing relies on the per-write response.
+  bleRx = svc->createCharacteristic(BLE_RX_UUID, NIMBLE_PROPERTY::WRITE | NIMBLE_PROPERTY::WRITE_NR | NIMBLE_PROPERTY::WRITE_ENC | NIMBLE_PROPERTY::WRITE_AUTHEN);
   bleRx->setCallbacks(&bleRxCb);
   bleStatus = svc->createCharacteristic(BLE_STATUS_UUID, NIMBLE_PROPERTY::READ | NIMBLE_PROPERTY::READ_ENC | NIMBLE_PROPERTY::READ_AUTHEN | NIMBLE_PROPERTY::NOTIFY);
   uint8_t zero[meow::STATUS_GAL_LEN] = {0};

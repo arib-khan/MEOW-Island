@@ -7,6 +7,8 @@
 //   * nothing replaces a stored photo until the whole file arrived, its CRC-32 matched and its structure validated (a complete JPEG decode); on any
 //     failure the previous photo in that slot stays untouched
 //   * a BEGIN whose CRC equals the photo already stored in that slot answers DONE immediately and writes nothing (no repeated flash writes)
+//   * the same holds for album art: a BEGIN whose CRC matches a cover cached in RAM answers DONE and just switches to it; a new cover is received
+//     into a spare buffer and only replaces the displayed one when it is complete and its CRC matched
 //   * a transfer that goes quiet for RX_TIMEOUT_MS is abandoned
 #pragma once
 #include "protocol.h"
@@ -26,7 +28,8 @@ struct RxSink {
   virtual void abortPhoto() = 0;
   virtual void deletePhoto(uint8_t slot) = 0;
   // ---- album art (kind 1), a RAM block
-  virtual uint32_t storedArtCrc() = 0;                                                        // CRC-32 of the art in RAM, 0 = none
+  virtual uint32_t storedArtCrc() = 0;                                                        // CRC-32 of the art on the display, 0 = none
+  virtual bool selectArt(uint32_t crc) { (void)crc; return false; }                           // a cover with this CRC is cached in RAM: show it now (true), nothing to transfer
   virtual bool openArt(uint32_t total, uint16_t w, uint16_t h, uint8_t& reason) = 0;
   virtual bool writeArt(const uint8_t* d, size_t n) = 0;
   virtual bool commitArt(uint32_t crc, uint8_t& reason) = 0;
@@ -49,6 +52,7 @@ class ImageReceiver {
       if (!sink_->openPhoto(b.slot, b.total, why)) return fail(why);
     } else {
       if (b.w == 0 || b.h == 0 || b.w > ART_MAX_SIDE || b.h > ART_MAX_SIDE || b.total != (uint32_t)b.w * b.h * 2) return fail(XR_BAD_HEADER);
+      if (b.crc != 0 && sink_->selectArt(b.crc)) { state_ = XFER_DONE; return; }         // a cover the device still holds: no transfer at all
       if (!sink_->openArt(b.total, b.w, b.h, why)) return fail(why);
     }
     state_ = XFER_RECEIVING;

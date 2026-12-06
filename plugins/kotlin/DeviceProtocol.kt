@@ -26,7 +26,8 @@ object DeviceProtocol {
     const val SCREEN_SCREENTIME = 3; const val SCREEN_NOTIFS = 4; const val SCREEN_GALLERY = 5; const val SCREEN_LAST = 5
     const val STEP_CELLS = 54
     const val MAX_TITLE = 48; const val MAX_ARTIST = 40
-    const val STATUS_LEN = 10; const val STATUS_EXT_LEN = 9; const val STATUS_FULL_LEN = 19
+    const val STATUS_LEN = 10; const val STATUS_EXT_LEN = 13; const val STATUS_FULL_LEN = 23     // 10 + transfer feedback (9) + CRC of the cover on the display (4)
+    const val STATUS_XFER_LEN = 19                        // firmware that predates the album-art CRC ends its transfer fields here
     const val ST_MAX_APPS = 4; const val ST_NAME = 14
     const val NT_MAX = 8; const val NT_APP = 12; const val NT_TITLE = 24; const val NT_TEXT = 48
     const val M2_SRC = 14; const val M2_PREV = 40; const val M2_CUR = 56; const val M2_NEXT = 40
@@ -37,7 +38,7 @@ object DeviceProtocol {
     const val GAL_MIN_SEC = 2; const val GAL_MAX_SEC = 3600
     // firmware 1.3 appends 15 gallery bytes (photo mask, shown slot, interval, flash free/total KB, digest) to the status: after byte 19 on firmware without the
     // album-art CRC (34 bytes in all), after byte 23 on firmware with it (38 bytes in all). The total length tells which; see parseStatus.
-    const val GAL_STATUS_LEN = 15; const val STATUS_GAL_LEN = STATUS_FULL_LEN + GAL_STATUS_LEN; const val STATUS_GAL_ART_LEN = STATUS_GAL_LEN + 4
+    const val GAL_STATUS_LEN = 15; const val STATUS_GAL_LEN = STATUS_FULL_LEN + GAL_STATUS_LEN; const val STATUS_GAL_OLD_LEN = STATUS_XFER_LEN + GAL_STATUS_LEN   // 38 / 34 bytes
     const val IMG_CHUNK = 180
     const val XFER_IDLE = 0; const val XFER_RECEIVING = 1; const val XFER_DONE = 2; const val XFER_FAILED = 3
     // lyric states carried by MUSIC2
@@ -147,10 +148,10 @@ object DeviceProtocol {
     }
 
     // ------------------------------------------------------------------ music extras: source name + lyric lines
-    fun music2(hasArt: Boolean, synced: Boolean, lyricState: Int, lineIdx: Int, src: String?, prev: String?, cur: String?, next: String?): ByteArray {
+    fun music2(hasArt: Boolean, synced: Boolean, lyricState: Int, lineIdx: Int, src: String?, prev: String?, cur: String?, next: String?, artPending: Boolean = false): ByteArray {
         fun s(t: String?, max: Int) = ascii(t, max).toByteArray(Charsets.US_ASCII)
         val a = s(src, M2_SRC); val p = s(prev, M2_PREV); val c = s(cur, M2_CUR); val n = s(next, M2_NEXT)
-        val flags = (if (hasArt) 1 else 0) or (if (synced) 2 else 0)
+        val flags = (if (hasArt) 1 else 0) or (if (synced) 2 else 0) or (if (artPending) 8 else 0)   // bit 3: a cover is on its way, keep the previous one for a moment
         return frame(MSG_MUSIC2, byteArrayOf(flags.toByte(), lyricState.coerceIn(0, 8).toByte()) + le16(lineIdx.coerceIn(0, 65535)) +
             byteArrayOf(a.size.toByte()) + a + byteArrayOf(p.size.toByte()) + p + byteArrayOf(c.size.toByte()) + c + byteArrayOf(n.size.toByte()) + n)
     }
@@ -194,22 +195,26 @@ object DeviceProtocol {
                  // transfer feedback (bytes 10..18); hasExt = false on firmware that predates the image transfer
                  val hasExt: Boolean = false, val xferState: Int = 0, val xferId: Int = 0, val xferNext: Int = 0, val xferReason: Int = 0, val photoCrc: Long = 0L,
                  // firmware 1.3+: which photo slots are filled, which one is shown, seconds per photo, flash storage left / in total (KB), digest of (slot, CRC) pairs
-                 val hasGallery: Boolean = false, val photoMask: Long = 0L, val shownSlot: Int = 0, val intervalSec: Int = 0, val fsFreeKb: Int = 0, val fsTotalKb: Int = 0, val galDigest: Long = 0L)
+                 val hasGallery: Boolean = false, val photoMask: Long = 0L, val shownSlot: Int = 0, val intervalSec: Int = 0, val fsFreeKb: Int = 0, val fsTotalKb: Int = 0, val galDigest: Long = 0L,
+                 // firmware with the album-art CRC: CRC-32 of the cover on the display (0 = none). hasArtCrc = false on firmware that does not report it
+                 val hasArtCrc: Boolean = false, val artCrc: Long = 0L)
 
     fun parseStatus(b: ByteArray?): Status? {
         if (b == null || b.size < STATUS_LEN) return null
         fun u(i: Int) = b[i].toInt() and 0xFF
         if (u(0) != PROTO) return null
         val f = u(6)
-        val ext = b.size >= STATUS_FULL_LEN
-        val withGal = b.size >= STATUS_GAL_LEN
-        val go = if (b.size >= STATUS_GAL_ART_LEN) STATUS_FULL_LEN + 4 else STATUS_FULL_LEN      // where the gallery bytes start
+        val ext = b.size >= STATUS_XFER_LEN
+        val withArt = b.size == STATUS_FULL_LEN || b.size >= STATUS_GAL_LEN                     // album-art CRC present (bytes 19..22)
+        val withGal = b.size >= STATUS_GAL_OLD_LEN
+        val go = if (b.size >= STATUS_GAL_LEN) STATUS_FULL_LEN else STATUS_XFER_LEN             // where the gallery bytes start
         return Status(u(0), u(1), u(2), u(3).coerceIn(0, SCREEN_LAST), u(4).coerceIn(0, 3), u(5), f and 1 != 0, f and 2 != 0, f and 4 != 0, f and 8 != 0, f and 16 != 0, u(7), u(8),
             ext, if (ext) u(10) else 0, if (ext) u(11) else 0, if (ext) u(12) or (u(13) shl 8) else 0, if (ext) u(14) else 0,
             if (ext) (u(15).toLong() or (u(16).toLong() shl 8) or (u(17).toLong() shl 16) or (u(18).toLong() shl 24)) else 0L,
             withGal, if (withGal) (u(go).toLong() or (u(go + 1).toLong() shl 8) or (u(go + 2).toLong() shl 16) or (u(go + 3).toLong() shl 24)) else 0L, if (withGal) u(go + 4) else 0,
             if (withGal) u(go + 5) or (u(go + 6) shl 8) else 0, if (withGal) u(go + 7) or (u(go + 8) shl 8) else 0, if (withGal) u(go + 9) or (u(go + 10) shl 8) else 0,
-            if (withGal) (u(go + 11).toLong() or (u(go + 12).toLong() shl 8) or (u(go + 13).toLong() shl 16) or (u(go + 14).toLong() shl 24)) else 0L)
+            if (withGal) (u(go + 11).toLong() or (u(go + 12).toLong() shl 8) or (u(go + 13).toLong() shl 16) or (u(go + 14).toLong() shl 24)) else 0L,
+            withArt, if (withArt) (u(19).toLong() or (u(20).toLong() shl 8) or (u(21).toLong() shl 16) or (u(22).toLong() shl 24)) else 0L)
     }
 
     /** Messages for the reason codes the device reports (protocol.h XferReason). */

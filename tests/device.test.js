@@ -101,11 +101,14 @@ test('album art: persistent cache, stable key, no repeat transfer and stale-cove
   const root = path.join(__dirname, '..');
   const art = fs.readFileSync(path.join(root, 'plugins/kotlin/ArtCache.kt'), 'utf8');
   const link = fs.readFileSync(path.join(root, 'plugins/kotlin/DeviceLink.kt'), 'utf8');
+  const kt = fs.readFileSync(path.join(root, 'plugins/kotlin/DeviceProtocol.kt'), 'utf8');
   assert.ok(/filesDir/.test(art) && /artcache/.test(art) && /sha256/.test(art), 'artwork is cached on disk under a stable hash');
   assert.ok(/AppWidgetManager|LinkedHashMap/.test(art) && /MAX_FILES/.test(art), 'memory LRU + bounded disk cache');
-  assert.ok(/MediaListener\.artRev/.test(link) && /ArtCache\.request/.test(link), 'new artwork is decoded asynchronously and a changed cover is detected');
-  assert.ok(/status\?\.artCrc == crc/.test(link), 'a cover the display already holds is not transferred again');
-  assert.ok(/artKeyWanted == artKeyOnDevice/.test(link) && /artKeyFailed/.test(link), 'failed/interrupted transfers do not loop, and the old cover is not marked current');
+  assert.ok(/ArtCache\.fingerprint/.test(link) && /ArtCache\.request/.test(link), 'a cover is looked up by a fingerprint of its pixels and encoded once, off the main thread');
+  assert.ok(/devCrc == artWantCrc/.test(link) && /hasArtCrc/.test(kt), 'a cover the display already holds is not transferred again');
+  assert.ok(/artFailedKey/.test(link) && /val hasArt = onDevice/.test(link), 'failed/interrupted transfers do not loop, and a cover is only claimed once the display shows exactly it');
+  assert.ok(/cancelKind\(DeviceProtocol\.KIND_ART\)/.test(link) && /ART_STALE_HOLD_MS/.test(link), 'a track change drops the previous cover transfer and a not-yet-swapped cover is not trusted');
+  assert.ok(/sendBulk/.test(link) && /urgentJobs/.test(link) && /WRITE_TYPE_NO_RESPONSE/.test(link) && /CONNECTION_PRIORITY_HIGH/.test(link), 'image data is bulk: state/lyric frames overtake it, no per-packet response, fast link mode while it moves');
 });
 test('YouTube: video plays get metadata/progress but never lyrics', () => {
   const fs = require('fs'), path = require('path');

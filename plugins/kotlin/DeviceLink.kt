@@ -20,6 +20,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -85,8 +86,17 @@ object DeviceLink {
     private var bondedBefore: Set<String> = emptySet()
     private val diagLog = ArrayDeque<String>()
 
-    private val writeQueue = ArrayDeque<ByteArray>()
+    // Writes go out one packet at a time, in order, but as whole frames: a frame's packets are never interleaved with another frame's (the device
+    // rebuilds frames from consecutive packets). Between frames, small state/lyric frames ("urgent") overtake image data ("bulk"), so a cover that is
+    // being transferred can never delay the lyric line or the progress on the display.
+    private class WriteJob(val parts: ArrayDeque<ByteArray>, val bulk: Boolean)
+    private val urgentJobs = ArrayDeque<WriteJob>()
+    private val bulkJobs = ArrayDeque<WriteJob>()
+    private var curJob: WriteJob? = null
     private var writing = false
+    private var writeSeq = 0                              // bumps on every completed write; lets the watchdog tell a lost callback from a slow one
+    private var linkBoosted = false
+    private val unboostRun = Runnable { linkBoosted = false; try { gatt?.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_BALANCED) } catch (e: Exception) { } }
 
     private var scanning = false
     private val found = LinkedHashMap<String, Found>()
@@ -100,7 +110,14 @@ object DeviceLink {
     private var lastScreenTime: DeviceExtras.ScreenTime? = null; private var lastScreenTimeKey = ""; private var lastScreenTimeAt = 0L
     private var lastNotifKey = ""
     private var lastMusic2Key = ""; private var lastMusic2At = 0L
-    private var artKeyWanted = ""; private var artKeyOnDevice = ""; private var artKeyFailed = ""
+    // album art: the cover wanted for the current track, identified by a fingerprint of its pixels (see ArtCache)
+    private var artWantKey = ""; private var artWantBytes: ByteArray? = null; private var artWantCrc = 0L
+    private var artRequested = ""; private var artFailedKey = ""; private var artSentCrc = 0L
+    private var trackKey = ""; private var trackChangedAt = 0L
+    private var fpFor: Bitmap? = null; private var fpVal = 0
+    private var lastFp = 0; private var lastAlbumKey = ""; private var prevFp = 0; private var prevAlbumKey = ""   // cover/album of the track before this one
+    private const val ART_STALE_HOLD_MS = 1200L           // a cover identical to the previous track's, from another album, is not trusted for this long
+    private const val ART_GRACE_MS = 800L                 // after a track change a cover may still be on its way even before the player published it
 
     /** Short timeline of what the link did (shown in the app under Connection log, also in logcat as MeowLink). Never contains Wi-Fi details. */
     private fun diag(msg: String) {
@@ -442,7 +459,7 @@ object DeviceLink {
         h.removeCallbacks(tickRun); h.removeCallbacks(reconnectRun)
         connectGen++; stepGen++; connectPending = false; verifying = false
         try { ImageTransfers.onDisconnected() } catch (e: Exception) { }
-        ready = false; writing = false; writeQueue.clear(); rx = null; statusChr = null
+        ready = false; writing = false; urgentJobs.clear(); bulkJobs.clear(); curJob = null; h.removeCallbacks(unboostRun); linkBoosted = false; rx = null; statusChr = null
         val g = gatt
         gatt = null
         if (g != null) {
@@ -612,7 +629,8 @@ object DeviceLink {
         diag("ready (mtu $mtu)")
         prefs().edit().putBoolean("paired", true).apply()
         lastStepsKey = ""; lastMusicKey = ""; lastTimeAt = 0
-        lastScreenTime = null; lastScreenTimeKey = ""; lastNotifKey = ""; lastMusic2Key = ""; artKeyOnDevice = ""; artKeyFailed = ""
+        lastScreenTime = null; lastScreenTimeKey = ""; lastNotifKey = ""; lastMusic2Key = ""
+        artWantKey = ""; artWantBytes = null; artWantCrc = 0L; artRequested = ""; artFailedKey = ""; artSentCrc = 0L; trackKey = ""
         Gallery.onConnected()
         setState(S_CONNECTED)
         send(DeviceProtocol.hello())
@@ -629,34 +647,62 @@ object DeviceLink {
     }
 
     // ------------------------------------------------------------------ writing (one at a time, in order)
-    /** Queues a frame for the device (also used by the image transfer). Ignored when not connected. */
-    fun send(frame: ByteArray) {
+    /** Queues a frame for the device. Ignored when not connected. */
+    fun send(frame: ByteArray) = enqueue(frame, false)
+    /** Queues image data (gallery photos, album art): same order guarantees, but state and lyric frames go first, and the link is switched to its fast mode meanwhile. */
+    fun sendBulk(frame: ByteArray) = enqueue(frame, true)
+    private fun enqueue(frame: ByteArray, bulk: Boolean) {
         if (!ready) return
-        for (c in DeviceProtocol.chunks(frame, mtu - 3)) writeQueue.addLast(c)
+        val parts = ArrayDeque<ByteArray>()
+        for (c in DeviceProtocol.chunks(frame, mtu - 3)) parts.addLast(c)
+        if (parts.isEmpty()) return
+        (if (bulk) bulkJobs else urgentJobs).addLast(WriteJob(parts, bulk))
+        if (bulk) boostLink()
         pump()
     }
     /** For frequently refreshed state: skipped when earlier writes are still waiting (the next tick sends the newest data). */
-    private fun sendState(frame: ByteArray): Boolean { if (writeQueue.size <= 12) { send(frame); return true }; return false }
+    private fun sendState(frame: ByteArray): Boolean { if (urgentJobs.size <= 12) { send(frame); return true }; return false }
     fun isReady() = ready
     fun lastStatus(): DeviceProtocol.Status? = status
+
+    /** Android's default connection interval (30-50 ms) caps a transfer at a few KB/s; the fast mode (about 11-15 ms) is used only while image data is moving, then dropped again to save power. */
+    @SuppressLint("MissingPermission")
+    private fun boostLink() {
+        h.removeCallbacks(unboostRun)
+        if (!linkBoosted) linkBoosted = try { gatt?.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH) == true } catch (e: Exception) { false }
+        h.postDelayed(unboostRun, 4000L)
+    }
 
     @SuppressLint("MissingPermission")
     private fun pump() {
         val g = gatt ?: return; val c = rx ?: return
-        if (writing || writeQueue.isEmpty() || !ready) return
-        val data = writeQueue.removeFirst()
+        if (writing || !ready) return
+        var job = curJob
+        if (job == null || job.parts.isEmpty()) {         // between frames: urgent first
+            job = if (urgentJobs.isNotEmpty()) urgentJobs.removeFirst() else if (bulkJobs.isNotEmpty()) bulkJobs.removeFirst() else null
+            curJob = job
+        }
+        if (job == null) return
+        val data = job.parts.removeFirst()
+        // image data without a per-packet response when the device allows it (several packets per connection event); the transfer itself is
+        // acknowledged by the device's status updates, never by write responses
+        val noResp = job.bulk && (c.properties and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE) != 0
+        val type = if (noResp) BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE else BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
         writing = true
         val ok = try {
-            if (Build.VERSION.SDK_INT >= 33) g.writeCharacteristic(c, data, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT) == BluetoothStatusCodes.SUCCESS
-            else { c.writeType = BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT; c.value = data; g.writeCharacteristic(c) }
+            if (Build.VERSION.SDK_INT >= 33) g.writeCharacteristic(c, data, type) == BluetoothStatusCodes.SUCCESS
+            else { c.writeType = type; c.value = data; g.writeCharacteristic(c) }
         } catch (e: Exception) { false }
         if (!ok) {
-            writing = false; writeQueue.addFirst(data); writeFailures++
-            if (writeFailures > 8) { closeGatt(); scheduleReconnect() } else h.postDelayed({ pump() }, 250)
+            writing = false; job.parts.addFirst(data); writeFailures++
+            if (writeFailures > 8) { closeGatt(); scheduleReconnect() } else h.postDelayed({ pump() }, if (noResp) 20L else 250L)
+        } else if (noResp) {
+            val seq = writeSeq                             // some stacks never call back for writes without response: do not stall on that
+            h.postDelayed({ if (writing && writeSeq == seq) { writing = false; pump() } }, 1500L)
         }
     }
     private fun onWritten(st: Int) {
-        writing = false
+        writing = false; writeSeq++
         if (st == BluetoothGatt.GATT_SUCCESS) writeFailures = 0
         else if (++writeFailures > 6) { closeGatt(); scheduleReconnect(); return }
         pump()
@@ -756,23 +802,61 @@ object DeviceLink {
         // Spotify: lyrics from the opted-in provider. Anything else playing: Live Caption text when the user enabled it (otherwise the display says captions are off).
         val lyState = if (spotify) DeviceExtras.Lyrics.state else if (active) DeviceExtras.captionState(ctx, now) else DeviceProtocol.LY_NA
 
-        // album art: one small transfer per track (never for progress or text changes)
-        val art = if (active) MediaListener.artSmall else null
-        val artKey = if (art != null) "${(snap["art"] as? String)?.hashCode() ?: 0}|$title|$artist" else ""
-        if (artKey != artKeyWanted) artKeyWanted = artKey
-        if (artKeyWanted.isNotEmpty() && art != null && artKeyWanted != artKeyOnDevice && artKeyWanted != artKeyFailed && !ImageTransfers.busy() && status?.hasExt == true) {
-            val k = artKeyWanted
-            ImageTransfers.start(
-                DeviceProtocol.KIND_ART, DeviceExtras.artBytes(art), DeviceExtras.ART, DeviceExtras.ART,
-                { ok, reason, _ ->
-                    // an abort or a lost link (reason 0) is retried later, a real failure is not
-                    if (ok) { artKeyOnDevice = k } else if (reason != 0) { artKeyFailed = k }
-                    requestSync()
-                },
-                { _, _ -> }
-            )
+        // album art. One transfer per cover, and only for the track that is playing now:
+        //  * the cover is identified by a fingerprint of its pixels; the same cover (an album) is encoded once and never sent twice
+        //  * a new track drops whatever art transfer was still running for the previous one, so a slow cover can never land late
+        //  * a cover that is identical to the previous track's but belongs to another album is not trusted for a moment: some players change the title
+        //    before they change the picture, and the old picture must not be claimed for the new song
+        //  * "pending" tells the display a cover is on its way, so it keeps the previous one instead of flashing a placeholder
+        val album = (snap["album"] as? String) ?: ""
+        val albumKey = if (album.isNotEmpty()) album else artist
+        val artSrc: Bitmap? = if (active) MediaListener.artSmall else null
+        if (artSrc !== fpFor) { fpFor = artSrc; fpVal = if (artSrc != null) ArtCache.fingerprint(artSrc) else 0 }     // hashed once per new bitmap
+        val fp = if (artSrc != null) fpVal else 0
+        val trackNow = if (active) "$pkg|${(snap["trackId"] as? String) ?: ""}|$title|$artist|$album" else ""
+        if (trackNow != trackKey) {
+            prevFp = lastFp; prevAlbumKey = lastAlbumKey            // what the previous track looked like
+            trackKey = trackNow; trackChangedAt = now
+            artWantKey = ""; artWantBytes = null; artWantCrc = 0L; artRequested = ""; artFailedKey = ""
+            ImageTransfers.cancelKind(DeviceProtocol.KIND_ART)
+            if (active) boostLink()                                 // the fast link mode is ready by the time the cover is
         }
-        val hasArt = artKeyWanted.isNotEmpty() && artKeyWanted == artKeyOnDevice
+        lastFp = fp; lastAlbumKey = albumKey
+        val held = fp != 0 && fp == prevFp && albumKey != prevAlbumKey && now - trackChangedAt < ART_STALE_HOLD_MS
+        val wantKey = if (artSrc != null && fp != 0 && !held) "fp$fp" else ""
+        if (wantKey != artWantKey) { artWantKey = wantKey; artWantBytes = null; artWantCrc = 0L; artRequested = ""; ImageTransfers.cancelKind(DeviceProtocol.KIND_ART) }
+        if (artWantKey.isNotEmpty() && artWantBytes == null && artRequested != artWantKey && artSrc != null) {
+            val k = artWantKey; artRequested = k
+            ArtCache.request(ctx, k, artSrc) { bytes ->                // memory, then disk, else scaled once on ArtCache's own thread
+                h.post {
+                    if (k == artWantKey) {
+                        if (bytes != null) { artWantBytes = bytes; artWantCrc = DeviceProtocol.crc32(bytes) } else artFailedKey = k
+                        requestSync()
+                    }
+                }
+            }
+        }
+        val bytes = artWantBytes
+        val devCrc = status?.let { if (it.hasArtCrc) it.artCrc else -1L } ?: -1L      // -1: this firmware does not say which cover it shows
+        val onDevice = bytes != null && (devCrc == artWantCrc || (devCrc == -1L && artSentCrc == artWantCrc))
+        if (bytes != null && !onDevice && artFailedKey != artWantKey && status?.hasExt == true) {
+            val busy = ImageTransfers.busy()
+            val sendingOutdated = busy && ImageTransfers.activeKind() == DeviceProtocol.KIND_ART && ImageTransfers.activeCrc() != artWantCrc
+            if (!busy || sendingOutdated) {
+                val k = artWantKey; val c = artWantCrc
+                ImageTransfers.start(
+                    DeviceProtocol.KIND_ART, bytes, ArtCache.ART, ArtCache.ART,
+                    { ok, reason, _ ->
+                        // an abort or a lost link (reason 0) is retried later, a real failure is not
+                        if (ok) { artSentCrc = c } else if (reason != 0 && k == artWantKey) { artFailedKey = k }
+                        requestSync()
+                    },
+                    { _, _ -> }
+                )
+            }
+        }
+        val hasArt = onDevice
+        val artPending = active && !hasArt && artFailedKey != artWantKey && (artWantKey.isNotEmpty() || held || now - trackChangedAt < ART_GRACE_MS)
 
         var idx = 0; var prev = ""; var cur = ""; var next = ""
         if (lyState == DeviceProtocol.LY_AVAILABLE) {
@@ -782,9 +866,9 @@ object DeviceLink {
                 if (cl.isNotEmpty()) { cur = CaptionBuffer.tail(cl[cl.size - 1], DeviceProtocol.M2_CUR); if (cl.size > 1) prev = CaptionBuffer.tail(cl[cl.size - 2], DeviceProtocol.M2_PREV); idx = cl.size }
             }
         }
-        val key = "$src|$hasArt|$lyState|$idx|$prev|$cur|$next"
+        val key = "$src|$hasArt|$artPending|$lyState|$idx|$prev|$cur|$next"
         if (force || key != lastMusic2Key || now - lastMusic2At > 30_000L) {
-            if (sendState(DeviceProtocol.music2(hasArt, spotify && lyState == DeviceProtocol.LY_AVAILABLE, lyState, idx, src, prev, cur, next))) { lastMusic2Key = key; lastMusic2At = now }
+            if (sendState(DeviceProtocol.music2(hasArt, spotify && lyState == DeviceProtocol.LY_AVAILABLE, lyState, idx, src, prev, cur, next, artPending))) { lastMusic2Key = key; lastMusic2At = now }
         }
     }
 

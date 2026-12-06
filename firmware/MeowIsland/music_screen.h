@@ -21,7 +21,13 @@ struct MusicView {
   bool haveData = false;      // phone has sent something since boot
   bool haveData2 = false;     // ...and the extras (source, lyrics)
   bool linked = false;        // phone connected right now
+  uint32_t artKeepUntil = 0;  // until this millis() the previous cover may stay up while the next one is delivered (0 = not waiting)
 };
+
+// How long the previous cover may stay on screen after a track change while the phone says the new cover is on its way. 0 = never show a
+// cover that is not the current track's (strict). Cleared early as soon as the phone says the track has no cover or the new cover arrived.
+constexpr uint32_t ART_KEEP_MS = 2500;
+
 
 constexpr int MUS_ART_X = 80, MUS_ART_Y = 46, MUS_ART = 80;     // album art tile
 constexpr int MUS_Y = 130;                                       // top of the animated band: rows 130..253 (band A) and 254..318 (band B)
@@ -64,17 +70,31 @@ static uint32_t musicPosSec(const MusicView& v, uint32_t now) {
   return p;
 }
 
+// 0 = placeholder, 1 = the current track's cover, 2 = the previous cover, held briefly until the current one is complete
+static int musicArtMode(const MusicView& v, uint32_t now) {
+  if (!musicHasSession(v) || !v.haveData2 || !artReady || !artBuf) return 0;
+  if (v.d2.hasArt) return 1;
+  if (v.d2.artPending && ART_KEEP_MS > 0 && (int32_t)(v.artKeepUntil - now) > 0) return 2;
+  return 0;
+}
+
 // ----- artwork (static: drawn when the track, the art or the state changes) -----
-static void musicDrawArt(const MusicView& v) {
+static void musicDrawArt(const MusicView& v, int mode) {
   G = &tft; Y0 = 0;
-  const bool art = musicHasSession(v) && v.haveData2 && v.d2.hasArt && artReady && artBuf;
-  tft.fillRect(MUS_ART_X - 6, MUS_ART_Y - 6, MUS_ART + 12, MUS_ART + 12, C_BG);
+  const bool art = mode != 0 && artReady && artBuf;
   if (art) {
     int w = artW > MUS_ART ? MUS_ART : artW, h = artH > MUS_ART ? MUS_ART : artH;
+    // No full-tile clear before the bitmap: the new cover is drawn straight over the old one (same size), so there is no blank frame. Only the
+    // margin around the tile (the frame ring) and any part the bitmap does not cover are cleared.
+    const int x0 = MUS_ART_X - 6, y0 = MUS_ART_Y - 6, sz = MUS_ART + 12;
+    tft.fillRect(x0, y0, sz, 6, C_BG); tft.fillRect(x0, MUS_ART_Y + MUS_ART, sz, 6, C_BG);
+    tft.fillRect(x0, MUS_ART_Y, 6, MUS_ART, C_BG); tft.fillRect(MUS_ART_X + MUS_ART, MUS_ART_Y, 6, MUS_ART, C_BG);
+    if (w < MUS_ART || h < MUS_ART) tft.fillRect(MUS_ART_X, MUS_ART_Y, MUS_ART, MUS_ART, C_BG);
     if (artW == w) tft.drawRGBBitmap(MUS_ART_X + (MUS_ART - w) / 2, MUS_ART_Y + (MUS_ART - h) / 2, artBuf, w, h);
     else for (int y = 0; y < h; y++) tft.drawRGBBitmap(MUS_ART_X, MUS_ART_Y + y, artBuf + (size_t)y * artW, w, 1);     // wider than the tile: crop each row
     tft.drawRoundRect(MUS_ART_X - 2, MUS_ART_Y - 2, MUS_ART + 4, MUS_ART + 4, 8, C_CARD_LINE);
   } else {   // placeholder: a quiet tile with a note, never broken artwork
+    tft.fillRect(MUS_ART_X - 6, MUS_ART_Y - 6, MUS_ART + 12, MUS_ART + 12, C_BG);
     tft.fillRoundRect(MUS_ART_X, MUS_ART_Y, MUS_ART, MUS_ART, 14, C_TILE);
     tft.drawRoundRect(MUS_ART_X, MUS_ART_Y, MUS_ART, MUS_ART, 14, C_TILE_LINE);
     const int cx = MUS_ART_X + 40, cy = MUS_ART_Y + 40;
@@ -217,8 +237,8 @@ static void musicEnter(const MusicView& v, uint32_t now) {
   G = &tft; Y0 = 0;
   tft.fillScreen(C_BG);
   musUi.pill = musicPillId(v); musicDrawPill(v);
-  musUi.icon = -1; musUi.artRevShown = artRev; musUi.artMode = (musicHasSession(v) && v.haveData2 && v.d2.hasArt && artReady) ? 1 : 0;
-  musicDrawArt(v);                       // placeholder or the current cover immediately, never a blank tile
+  musUi.icon = -1; musUi.artRevShown = artRev; musUi.artMode = musicArtMode(v, now);
+  musicDrawArt(v, musUi.artMode);                       // placeholder or the current cover immediately, never a blank tile
   musUi.sig = 0; musUi.bandBDirty = true;
   musUi.marqueeStart = now; strncpy(musUi.title, v.d.title, sizeof musUi.title - 1); musUi.title[sizeof musUi.title - 1] = 0;
 }
@@ -234,8 +254,12 @@ static void musicTick(const MusicView& v, uint32_t now) {
   if (strcmp(musUi.title, v.d.title) != 0) { strncpy(musUi.title, v.d.title, sizeof musUi.title - 1); musUi.title[sizeof musUi.title - 1] = 0; musUi.marqueeStart = now; }
   int icon = !musicHasSession(v) ? 0 : (musicPlaying(v) ? 2 : 1);
   if (icon != musUi.icon) { musUi.icon = icon; musicDrawIcon(icon); }
-  int artMode = (musicHasSession(v) && v.haveData2 && v.d2.hasArt && artReady) ? 1 : 0;
-  if (artMode != musUi.artMode || (artMode && musUi.artRevShown != artRev)) { musUi.artMode = artMode; musUi.artRevShown = artRev; musicDrawArt(v); }
+  int artMode = musicArtMode(v, now);
+  // redraw only when what is on the tile changes: cover <-> placeholder, or a different cover arrived. 1 <-> 2 is the same bitmap (the swap to the
+  // new cover bumps artRev), so the held cover is not redrawn when the phone confirms it.
+  const bool shownBefore = musUi.artMode != 0, shownNow = artMode != 0;
+  if (shownNow != shownBefore || (shownNow && musUi.artRevShown != artRev)) { musUi.artMode = artMode; musUi.artRevShown = artRev; musicDrawArt(v, artMode); }
+  else musUi.artMode = artMode;
   uint32_t sig = musicLyricSig(v, now); if (sig != musUi.sig) { musUi.sig = sig; musUi.bandBDirty = true; }
 
   if (now - lastBand >= 100) {

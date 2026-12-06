@@ -26,8 +26,19 @@ static bool     fsReady = false;
 static uint32_t galRev = 0;                       // bumps whenever a stored photo or the slideshow setting changes (the slideshow redraws)
 static meow::GalleryCfg galCfg;                   // play order and seconds per photo
 static uint8_t  shownSlot = 0;                    // the photo slot on the display (or shown last)
+// Album art. artBuf/artW/artH/artReady/artCrc always describe the cover ON THE DISPLAY; the music screen only reads those. Covers live in a small
+// RAM ring (ART_SLOTS buffers, allocated when first needed, never in flash): a new cover is received into a spare slot and becomes the displayed
+// one only when it is complete and its CRC matched, so the screen never shows half a cover and keeps the old one until the new one is ready.
+// A BEGIN whose CRC is already in the ring just switches to that slot (replaying an earlier song costs no transfer). The displayed slot is never
+// evicted, and a slot is only allocated while a large free block remains (ART_HEAP_RESERVE), so the cache can never starve Wi-Fi / BLE.
+constexpr int ART_SLOTS = 3;
+constexpr uint32_t ART_HEAP_RESERVE = 40000;
+struct ArtSlot { uint16_t* buf = nullptr; uint16_t w = 0, h = 0; uint32_t crc = 0; uint32_t used = 0; };
+static ArtSlot artSlots[ART_SLOTS];
+static int artShown = -1, artStage = -1; static uint32_t artTick = 0;
+static bool artTestFailAlloc = false;             // desktop tests only: pretend the heap has no room for another cover buffer
 static uint16_t* artBuf = nullptr; static uint16_t artW = 0, artH = 0; static bool artReady = false; static uint32_t artRev = 0;
-static uint32_t artCrc = 0;                       // CRC-32 of the art in RAM, 0 = none: lets the phone skip a repeated transfer
+static uint32_t artCrc = 0;                       // CRC-32 of the cover on the display, 0 = none: lets the phone skip a repeated transfer
 static uint16_t galBand[240 * 16];                // one band of the decoder's output (an MCU row is at most 16 pixel rows)
 static meow::JpegDecoder galDec;                  // the decoder object (about 3.5 KB) lives here, not on the loop task's stack
 
@@ -114,6 +125,30 @@ static void photoBoot() {
   Serial.printf("Gallery: %d photo(s), %u s each\n", photoCount(), (unsigned)galCfg.intervalSec);
 }
 
+// ---- album-art ring helpers
+static int artFind(uint32_t crc) { if (!crc) return -1; for (int i = 0; i < ART_SLOTS; i++) if (artSlots[i].buf && artSlots[i].crc == crc) return i; return -1; }
+static void artShow(int i) {
+  ArtSlot& s = artSlots[i]; s.used = ++artTick; artShown = i;
+  artBuf = s.buf; artW = s.w; artH = s.h; artCrc = s.crc; artReady = true; artRev++;
+}
+// A slot that may be filled: an unused one, else an empty-CRC one, else the least recently used spare. Never the displayed slot.
+static int artPickStage() {
+  int best = -1;
+  for (int i = 0; i < ART_SLOTS; i++) {
+    if (i == artShown) continue;
+    if (!artSlots[i].buf) return i;
+    if (best < 0 || artSlots[i].used < artSlots[best].used) best = i;
+  }
+  return best;
+}
+// Frees the least recently used spare cover (not the displayed one, not `keep`). False when there is nothing left to free.
+static bool artEvictOne(int keep) {
+  int best = -1;
+  for (int i = 0; i < ART_SLOTS; i++) { if (i == artShown || i == keep || !artSlots[i].buf) continue; if (best < 0 || artSlots[i].used < artSlots[best].used) best = i; }
+  if (best < 0) return false;
+  free(artSlots[best].buf); artSlots[best] = ArtSlot(); return true;
+}
+
 struct FlashSink : meow::RxSink {
   File tmp; uint32_t artWant = 0, artAt = 0;
   // ---- photos
@@ -143,28 +178,45 @@ struct FlashSink : meow::RxSink {
   void deletePhoto(uint8_t slot) override { if (slot >= NPHOTO) return; if (fsReady) { LittleFS.remove(photoPath(slot)); LittleFS.remove(photoMeta(slot)); } photos[slot] = PhotoInfo(); photosChanged(); }
   // ---- album art
   uint32_t storedArtCrc() override { return artCrc; }
+  bool selectArt(uint32_t crc) override {
+    int i = artFind(crc); if (i < 0) return false;
+    if (i != artShown) artShow(i);                          // already on the display: nothing changes, nothing is redrawn
+    else artSlots[i].used = ++artTick;
+    return true;
+  }
   bool openArt(uint32_t total, uint16_t w, uint16_t h, uint8_t& reason) override {
-    artReady = false;                                       // the old art is overwritten from now on
-    artCrc = 0;                                             // the phone must not think the previous cover is still current
-    if (!artBuf || artW != w || artH != h) {
-      if (artBuf) { free(artBuf); artBuf = nullptr; }
-      artBuf = (uint16_t*)malloc((size_t)w * h * 2);
-      if (!artBuf) { reason = meow::XR_NO_MEMORY; artW = artH = 0; return false; }
-      artW = w; artH = h;
+    size_t bytes = (size_t)w * h * 2;
+    int i = artPickStage();                                 // never the displayed slot: the cover on screen stays untouched while this one arrives
+    if (i >= 0) {
+      ArtSlot& s = artSlots[i];
+      if (s.buf && (s.w != w || s.h != h)) { free(s.buf); s.buf = nullptr; }
+      if (!s.buf) {
+        while (ESP.getMaxAllocHeap() < bytes + ART_HEAP_RESERVE && artEvictOne(i)) {}   // make room by dropping the least recently used spare cover
+        s.buf = artTestFailAlloc ? nullptr : (uint16_t*)malloc(bytes);
+      }
+      if (s.buf) { s.w = w; s.h = h; s.crc = 0; artStage = i; artAt = 0; artWant = total; return true; }
+      s.w = s.h = 0; s.crc = 0;
     }
-    artAt = 0; artWant = total; return true;
+    // Not enough memory for a spare buffer: receive into the displayed cover's own buffer, as the very first version did (the cover goes blank
+    // for the length of the transfer, but the album art keeps working).
+    if (artShown >= 0 && artSlots[artShown].buf && artSlots[artShown].w == w && artSlots[artShown].h == h) {
+      artStage = artShown; artSlots[artStage].crc = 0; artShown = -1; artReady = false; artCrc = 0; artAt = 0; artWant = total; return true;
+    }
+    reason = meow::XR_NO_MEMORY; return false;
   }
   bool writeArt(const uint8_t* d, size_t n) override {
-    if (!artBuf || artAt + n > artWant) return false;
-    memcpy((uint8_t*)artBuf + artAt, d, n); artAt += (uint32_t)n; return true;
+    if (artStage < 0 || !artSlots[artStage].buf || artAt + n > artWant) return false;
+    memcpy((uint8_t*)artSlots[artStage].buf + artAt, d, n); artAt += (uint32_t)n; return true;
   }
   bool commitArt(uint32_t crc, uint8_t& reason) override {
-    if (artAt != artWant) { reason = meow::XR_SEQUENCE; return false; }
-    for (size_t i = 0; i < (size_t)artW * artH; i++) artBuf[i] = fixColor(artBuf[i]);    // little-endian bytes from the phone are already host order on the ESP32
-    artReady = true; artCrc = crc ? crc : 1; artRev++; return true;
+    if (artStage < 0 || artAt != artWant) { reason = meow::XR_SEQUENCE; return false; }
+    ArtSlot& s = artSlots[artStage];
+    for (size_t i = 0; i < (size_t)s.w * s.h; i++) s.buf[i] = fixColor(s.buf[i]);       // little-endian bytes from the phone are already host order on the ESP32
+    s.crc = crc ? crc : 1;
+    int i = artStage; artStage = -1; artShow(i); return true;                           // the swap: from here on the new cover is the displayed one
   }
-  void abortArt() override { artReady = false; artCrc = 0; }
-  void clearArt() override { artReady = false; artCrc = 0; artRev++; }
+  void abortArt() override { if (artStage >= 0) { artSlots[artStage].crc = 0; artStage = -1; } }   // the displayed cover is untouched
+  void clearArt() override { artReady = false; artCrc = 0; artShown = -1; for (auto& s : artSlots) s.crc = 0; artRev++; }
 };
 static FlashSink flashSink;
 static meow::ImageReceiver imgRx(&flashSink, TFT_W, TFT_H);

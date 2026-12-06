@@ -35,6 +35,21 @@ class MediaListener : NotificationListenerService() {
         @Volatile var artSmall: Bitmap? = null
         /** Bumps whenever the artwork bitmap changes, so consumers can tell a new cover from a repeated metadata update. */
         @Volatile var artRev: Int = 0
+        /** The cover as the player published it (any size), for the device's 80x80 encoder; null when there is none. Never persisted. */
+        @Volatile var artFull: Bitmap? = null
+        /** Fingerprint of the cover's pixels (0 = no cover): changes exactly when the picture changes, whatever the track name does. */
+        @Volatile var artFp: Int = 0
+
+        /** Cheap content hash of a small bitmap (96x96 = 9 216 pixels). */
+        fun fingerprint(b: Bitmap): Int {
+            val w = b.width; val h = b.height
+            if (w <= 0 || h <= 0 || b.isRecycled) return 0
+            val px = IntArray(w * h)
+            b.getPixels(px, 0, w, 0, 0, w, h)
+            var x = 17
+            for (p in px) x = 31 * x + p
+            return if (x == 0) 1 else x
+        }
     }
 
     private var msm: MediaSessionManager? = null
@@ -42,6 +57,8 @@ class MediaListener : NotificationListenerService() {
     private val seen = HashMap<String, String>()
     private var artFrom: Bitmap? = null
     private var artScaled: Bitmap? = null
+    private var artScaledFp = 0
+    private var preloadedFor = ""
     private var artB64From: Bitmap? = null
     private var artB64: String = ""
 
@@ -83,7 +100,7 @@ class MediaListener : NotificationListenerService() {
         IslandBus.remove("music")
         snapshot = mapOf("active" to false)
         current = null
-        artSmall = null
+        artSmall = null; artFull = null; artFp = 0
         IslandModule.emit("media", snapshot)
         MeowMusic.refresh(this)
         if (inst === this) inst = null
@@ -132,7 +149,7 @@ class MediaListener : NotificationListenerService() {
         val small: Bitmap? = when {
             bmp == null -> null
             bmp === artFrom && artScaled != null -> artScaled
-            else -> try { Bitmap.createScaledBitmap(bmp, 96, 96, true).also { artFrom = bmp; artScaled = it } } catch (e: Exception) { null }
+            else -> try { Bitmap.createScaledBitmap(bmp, 96, 96, true).also { artFrom = bmp; artScaled = it; artScaledFp = fingerprint(it) } } catch (e: Exception) { null }
         }
         if (small != null && small !== artSmall) artRev++
 
@@ -166,14 +183,36 @@ class MediaListener : NotificationListenerService() {
         snapshot = snap
         current = nowPlaying
         artSmall = small
+        artFull = if (small != null) bmp else null
+        artFp = if (small != null) artScaledFp else 0
         IslandModule.emit("media", snap)
         MeowMusic.refresh(this)
         try { DeviceLink.requestSync() } catch (e: Exception) { }   // start lyrics/artwork for the new track immediately, not on the next 1 s tick
+        preloadNext(c, nowPlaying.key())
+    }
+
+    /**
+     * Best-effort preload: when the player publishes its queue WITH a picture for the next item (most players do not), encode that cover now so it is
+     * ready in the phone's cache when the song changes. Only a bitmap the player already holds is used; nothing is downloaded.
+     */
+    private fun preloadNext(c: MediaController, trackKey: String) {
+        if (trackKey == preloadedFor) return
+        preloadedFor = trackKey
+        try {
+            val q = c.queue ?: return
+            val activeId = c.playbackState?.activeQueueItemId ?: return
+            val i = q.indexOfFirst { it.queueId == activeId }
+            if (i < 0 || i + 1 >= q.size) return
+            val icon = q[i + 1].description.iconBitmap ?: return
+            val small = Bitmap.createScaledBitmap(icon, 96, 96, true)
+            val fp = fingerprint(small)
+            if (fp != 0) ArtCache.request(applicationContext, "fp$fp", icon) { }
+        } catch (e: Exception) { }
     }
 
     private fun publishNone() {
         IslandBus.remove("music")
-        artSmall = null
+        artSmall = null; artFull = null; artFp = 0
         current = null
         snapshot = mapOf("active" to false)
         IslandModule.emit("media", snapshot)

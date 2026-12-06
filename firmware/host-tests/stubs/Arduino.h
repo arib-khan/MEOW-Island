@@ -30,7 +30,8 @@ inline int host_settimeofday(const struct timeval* tv) { host_epoch = tv->tv_sec
 #define settimeofday(tv, tz) host_settimeofday(tv)
 struct SerialStub { void begin(int) {} void printf(const char*, ...) {} void println(const char*) {} };
 inline SerialStub Serial;
-struct EspStub { uint32_t getFreeHeap() { return 123456; } uint64_t getEfuseMac() { return 0x0000A1B2C3D4E5F6ULL; } void restart() { host_restarted = true; } };
+inline uint32_t host_max_alloc = 110000;
+struct EspStub { uint32_t getFreeHeap() { return 123456; } uint32_t getMaxAllocHeap() { return host_max_alloc; } uint64_t getEfuseMac() { return 0x0000A1B2C3D4E5F6ULL; } void restart() { host_restarted = true; } };
 inline EspStub ESP;
 inline void pinMode(int, int) {} inline void digitalWrite(int, int) {}
 inline int digitalRead(int) { return host_btn_low ? 0 : 1; }

@@ -251,19 +251,20 @@ inline bool parseNotifs(const uint8_t* p, uint8_t n, NotifData& o) {
 // ---- MUSIC2: extras for the music screen: where the sound comes from, and lyric lines when a legitimate source provided them ----
 // [flags u8][lyricState u8][lineIdx u16][srcLen u8][src][prevLen u8][prev][curLen u8][cur][nextLen u8][next]
 // flags: bit0 album art on the display belongs to this track, bit1 lyrics are time-synchronised, bit2 this is a video (no lyrics zone;
-//        the screen shows thumbnail, title, duration and a progress bar at the bottom)
+//        the screen shows thumbnail, title, duration and a progress bar at the bottom), bit3 a cover for this track exists and is being
+//        delivered: the screen keeps the previous cover for a moment (ART_KEEP_MS) instead of flashing a placeholder
 // lyricState: 0 not applicable, 1 loading, 2 available (synchronised lines), 3 unavailable for this track, 4 lyrics provider off,
 //             5 offline / error, 6 plain lyrics only (shown WITHOUT timing; the phone paginates them)
 // The phone also sends a rendered 1-bit mask (MSG_LYRIC) of the three lines so every script and right-to-left text renders on the
 // ASCII-only TFT. When that mask is not present the ASCII fields below are used as the fallback.
 constexpr uint8_t M2_SRC = 14, M2_PREV = 40, M2_CUR = 56, M2_NEXT = 40;
 struct Music2Data {
-  bool hasArt = false, synced = false, video = false; uint8_t lyricState = 0; uint16_t lineIdx = 0;
+  bool hasArt = false, synced = false, video = false, artPending = false; uint8_t lyricState = 0; uint16_t lineIdx = 0;
   char src[M2_SRC + 1] = ""; char prev[M2_PREV + 1] = ""; char cur[M2_CUR + 1] = ""; char next[M2_NEXT + 1] = "";
 };
 inline bool parseMusic2(const uint8_t* p, uint8_t n, Music2Data& o) {
   if (n < 8) return false;
-  Music2Data d; d.hasArt = p[0] & 1; d.synced = p[0] & 2; d.video = p[0] & 4; d.lyricState = p[1] > 6 ? 0 : p[1]; d.lineIdx = rd16(p + 2);
+  Music2Data d; d.hasArt = p[0] & 1; d.synced = p[0] & 2; d.video = p[0] & 4; d.artPending = p[0] & 8; d.lyricState = p[1] > 6 ? 0 : p[1]; d.lineIdx = rd16(p + 2);
   size_t at = 4;
   struct F { char* dst; size_t cap; uint8_t max; } fields[4] = {{d.src, sizeof d.src, M2_SRC}, {d.prev, sizeof d.prev, M2_PREV}, {d.cur, sizeof d.cur, M2_CUR}, {d.next, sizeof d.next, M2_NEXT}};
   for (auto& f : fields) {

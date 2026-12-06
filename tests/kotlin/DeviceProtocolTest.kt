@@ -76,6 +76,14 @@ fun main(args: Array<String>) {
     val many = P.notifs(true, false, List(8) { P.Notif(1, "a".repeat(12), "t".repeat(24), "x".repeat(48)) })
     check(many.size <= 203 && many[4].toInt() == 2, "notifications: only as many entries as fit one frame, newest first")
     vec("MUSIC2_LYRICS", P.music2(true, true, 2, 3, "SPOTIFY", "previous line", "the current line", "next line"), "art=1 sync=1 ly=2 idx=3 src=[SPOTIFY] prev=[previous line] cur=[the current line] next=[next line]")
+    vec("MUSIC2_ART_PENDING", P.music2(false, false, 0, 0, "SPOTIFY", "", "", "", true), "art=0 sync=0 ly=0 idx=0 src=[SPOTIFY] prev=[] cur=[] next=[]")
+    check(hex(P.music2(true, false, 0, 0, "", "", "", "")).startsWith("a50b") && P.music2(false, false, 0, 0, "", "", "", "", true)[3].toInt() == 8 && P.music2(true, true, 0, 0, "", "", "", "")[3].toInt() == 3, "the art-pending flag is bit 3 and leaves the other flags alone")
+    run {   // status with the album-art CRC (38 bytes): the CRC of the cover on the display is parsed, older firmware reports none
+        val st = ByteArray(P.STATUS_GAL_LEN); st[0] = P.PROTO.toByte(); st[19] = 0x78; st[20] = 0x56; st[21] = 0x34; st[22] = 0x12
+        val parsed = P.parseStatus(st)!!
+        check(parsed.hasArtCrc && parsed.artCrc == 0x12345678L, "the status carries the CRC of the cover on the display")
+        check(!P.parseStatus(ByteArray(P.STATUS_GAL_OLD_LEN).also { it[0] = P.PROTO.toByte() })!!.hasArtCrc, "firmware without the album-art CRC reports none")
+    }
     vec("MUSIC2_CAPTIONS", P.music2(false, false, 0, 0, "YOUTUBE", "", "", ""), "art=0 sync=0 ly=0 idx=0 src=[YOUTUBE] prev=[] cur=[] next=[]")
     vec("MUSIC2_OFF", P.music2(false, false, 4, 0, "SPOTIFY", "", "", ""), "art=0 sync=0 ly=4 idx=0 src=[SPOTIFY] prev=[] cur=[] next=[]")
     vec("MUSIC2_CAPTION_SETUP", P.music2(false, false, P.LY_CAPTION_SETUP, 0, "YOUTUBE", "", "", ""), "art=0 sync=0 ly=7 idx=0 src=[YOUTUBE] prev=[] cur=[] next=[]")

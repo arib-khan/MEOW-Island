@@ -9,6 +9,7 @@
 #include <string>
 #include <fstream>
 #include <map>
+#include <set>
 #include <random>
 #include <algorithm>
 using namespace meow;
@@ -37,6 +38,8 @@ struct MemSink : RxSink {
   bool commitArt(uint32_t c, uint8_t& r) override { if (art.size() != artWant) { r = XR_SEQUENCE; return false; } artCrc_ = c; artCommits++; artOpen = false; return true; }
   void abortArt() override { artCrc_ = 0; artOpen = false; }
   void clearArt() override { artCrc_ = 0; artClears++; }
+  std::set<uint32_t> cached; int selects = 0;
+  bool selectArt(uint32_t c) override { if (!cached.count(c)) return false; artCrc_ = c; selects++; return true; }
 };
 static ImgBegin beginOf(uint8_t id, uint8_t kind, const Bytes& f, uint16_t w, uint16_t h, uint8_t slot, uint32_t crc, bool useCrc) {
   ImgBegin b; b.xfer = id; b.kind = kind; b.total = (uint32_t)f.size(); b.crc = useCrc ? crc : crc32Of(f.data(), f.size()); b.chunk = 180; b.w = w; b.h = h; b.slot = slot; return b; }
@@ -94,6 +97,9 @@ int main(int argc, char** argv) {
     sendPhoto(rx, jpg, 2, 0); CHECK(rx.state() == XFER_DONE && rx.status().artCrc == crc32Of(art.data(), art.size()), "a photo transfer leaves the album art alone");
     Bytes wrong(100, 1); rx.onBegin(beginOf(3, KIND_ART, wrong, 80, 80, 0, 0, false), 1); CHECK(rx.state() == XFER_FAILED && rx.status().reason == XR_BAD_HEADER, "album art of the wrong size is refused");
     rx.onBegin(beginOf(4, KIND_ART, art, 200, 80, 0, 0, false), 1); CHECK(rx.state() == XFER_FAILED, "album art above 128 pixels is refused");
-    rx.onCtrl(CTRL_CLEAR_ART); CHECK(sink.artClears == 1 && rx.status().artCrc == 0, "clear art"); }
+    rx.onCtrl(CTRL_CLEAR_ART); CHECK(sink.artClears == 1 && rx.status().artCrc == 0, "clear art");
+    { Bytes again(80 * 80 * 2, 9); uint32_t c = crc32Of(again.data(), again.size()); sink.cached.insert(c); int commits = sink.artCommits; int writes = (int)sink.art.size();
+      rx.onBegin(beginOf(5, KIND_ART, again, 80, 80, 0, 0, false), 1);
+      CHECK(rx.state() == XFER_DONE && sink.selects == 1 && sink.artCommits == commits && rx.status().artCrc == c, "a BEGIN for a cover the device still caches answers DONE at once and transfers nothing"); (void)writes; } }
   printf("image / protocol-extension tests: %d passed, %d failed\n", passed, failed); return failed ? 1 : 0;
 }

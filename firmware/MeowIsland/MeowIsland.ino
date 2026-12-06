@@ -153,6 +153,7 @@ static void handleFrames(uint32_t now) {
       if (strcmp(d.title, musicView.d.title) != 0 || strcmp(d.artist, musicView.d.artist) != 0) {      // a new track: lyric lines and art of the previous one must not linger
         char keep[sizeof musicView.d2.src]; memcpy(keep, musicView.d2.src, sizeof keep);
         musicView.d2 = meow::Music2Data(); memcpy(musicView.d2.src, keep, sizeof keep);
+        musicView.d2.artPending = true; musicView.artKeepUntil = now + ART_KEEP_MS;   // the previous cover stays up (briefly) until the phone says what the new track has: no placeholder flash
         lyrClear();
       }
       musicView.d = d; musicView.haveData = true; musicView.rxAt = now;

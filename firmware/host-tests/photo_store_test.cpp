@@ -76,5 +76,62 @@ int main() {
   { Bytes art(40 * 40 * 2, 5); ImgBegin b; b.xfer = 20; b.kind = KIND_ART; b.total = (uint32_t)art.size(); b.crc = crc32Of(art.data(), art.size()); b.chunk = 180; b.w = 40; b.h = 40; imgRx.onBegin(b, 1);
     for (size_t off = 0, s = 0; off < art.size(); off += 180, s++) { size_t n = std::min<size_t>(180, art.size() - off); uint8_t p[200]; p[0] = 20; wr16(p + 1, (uint16_t)s); memcpy(p + 3, &art[off], n); imgRx.onData(p, (uint8_t)(n + 3), 1); } uint8_t e[1] = {20}; imgRx.onEnd(e, 1);
     CHECK(imgRx.state() == XFER_DONE && artReady && artW == 40 && artCrc == b.crc && photoUsed(4), "album art lands in RAM and leaves the photos alone"); }
+  // ---- album-art ring: staging, atomic swap, instant replay of cached covers, bounded memory
+  {
+    auto cover = [](uint8_t fill) { return Bytes(80 * 80 * 2, fill); };
+    auto sendCover = [&](const Bytes& art, uint8_t id) {
+      ImgBegin b; b.xfer = id; b.kind = KIND_ART; b.total = (uint32_t)art.size(); b.crc = crc32Of(art.data(), art.size()); b.chunk = 180; b.w = 80; b.h = 80; imgRx.onBegin(b, 1);
+      if (imgRx.state() != XFER_RECEIVING) return;
+      for (size_t off = 0, q = 0; off < art.size(); off += 180, q++) { size_t n = std::min<size_t>(180, art.size() - off); uint8_t p[200]; p[0] = id; wr16(p + 1, (uint16_t)q); memcpy(p + 3, &art[off], n); imgRx.onData(p, (uint8_t)(n + 3), 1); }
+      uint8_t e[1] = {id}; imgRx.onEnd(e, 1); };
+    Bytes A = cover(0x11), B = cover(0x22), C = cover(0x33), D = cover(0x44);
+    uint32_t crcA = crc32Of(A.data(), A.size()), crcB = crc32Of(B.data(), B.size()), crcC = crc32Of(C.data(), C.size()), crcD = crc32Of(D.data(), D.size());
+    imgRx.onCtrl(CTRL_CLEAR_ART);
+    sendCover(A, 30); CHECK(imgRx.state() == XFER_DONE && artReady && artCrc == crcA, "cover A is shown after its transfer");
+    uint16_t* shownA = artBuf; uint32_t revA = artRev;
+
+    // a cover in transit must not touch the one on the display
+    { ImgBegin b; b.xfer = 31; b.kind = KIND_ART; b.total = 12800; b.crc = crcB; b.chunk = 180; b.w = 80; b.h = 80; imgRx.onBegin(b, 1);
+      uint8_t p[200]; p[0] = 31; wr16(p + 1, 0); memcpy(p + 3, B.data(), 180); imgRx.onData(p, 183, 1);
+      CHECK(artReady && artBuf == shownA && artCrc == crcA && artRev == revA && ((uint8_t*)artBuf)[0] == 0x11 && imgRx.status().artCrc == crcA, "while cover B is arriving cover A stays on the display, intact");
+      imgRx.onCtrl(CTRL_ABORT);
+      CHECK(artReady && artCrc == crcA && artBuf == shownA && ((uint8_t*)artBuf)[0] == 0x11 && artRev == revA, "an aborted transfer leaves the displayed cover untouched"); }
+    // a corrupted cover is refused and A stays
+    { Bytes bad = B; ImgBegin b; b.xfer = 32; b.kind = KIND_ART; b.total = (uint32_t)bad.size(); b.crc = crcB; b.chunk = 180; b.w = 80; b.h = 80; imgRx.onBegin(b, 1); bad[500] ^= 0xFF;
+      for (size_t off = 0, q = 0; off < bad.size(); off += 180, q++) { size_t n = std::min<size_t>(180, bad.size() - off); uint8_t p[200]; p[0] = 32; wr16(p + 1, (uint16_t)q); memcpy(p + 3, &bad[off], n); imgRx.onData(p, (uint8_t)(n + 3), 1); }
+      uint8_t e[1] = {32}; imgRx.onEnd(e, 1);
+      CHECK(imgRx.state() == XFER_FAILED && imgRx.status().reason == XR_CRC && artCrc == crcA && artBuf == shownA && ((uint8_t*)artBuf)[0] == 0x11, "a cover with a wrong CRC never replaces the displayed one"); }
+    sendCover(B, 33); CHECK(imgRx.state() == XFER_DONE && artCrc == crcB && artRev != revA && ((uint8_t*)artBuf)[0] == 0x22, "a complete cover replaces the displayed one in one step");
+    // replaying A: BEGIN alone answers DONE and switches, nothing is received
+    { uint32_t rev = artRev; ImgBegin b; b.xfer = 34; b.kind = KIND_ART; b.total = 12800; b.crc = crcA; b.chunk = 180; b.w = 80; b.h = 80; imgRx.onBegin(b, 1);
+      CHECK(imgRx.state() == XFER_DONE && artCrc == crcA && artRev != rev && ((uint8_t*)artBuf)[0] == 0x11, "a cached cover is shown from RAM by BEGIN alone (no data transfer)");
+      rev = artRev; b.xfer = 35; imgRx.onBegin(b, 1); CHECK(imgRx.state() == XFER_DONE && artRev == rev, "re-selecting the cover already on the display changes nothing (no redraw)"); }
+    // the ring is bounded and never evicts the displayed cover
+    sendCover(C, 36); sendCover(D, 37);
+    int used = 0; for (auto& sl : artSlots) if (sl.buf) used++;
+    CHECK(used <= ART_SLOTS && artCrc == crcD && artFind(crcD) >= 0, "the ring never holds more than ART_SLOTS covers and the newest is shown");
+    CHECK(artFind(crcA) < 0 || artFind(crcB) < 0, "the oldest cover is evicted once the ring is full");
+    // low memory: a cover of another size needs a fresh buffer; spare covers are released before anything else, the displayed one never
+    { host_max_alloc = 100; Bytes odd(64 * 64 * 2, 0x55); ImgBegin b; b.xfer = 38; b.kind = KIND_ART; b.total = (uint32_t)odd.size(); b.crc = crc32Of(odd.data(), odd.size()); b.chunk = 180; b.w = 64; b.h = 64; imgRx.onBegin(b, 1);
+      host_max_alloc = 110000;
+      int spare = 0; for (int i = 0; i < ART_SLOTS; i++) if (artSlots[i].buf && i != artShown && i != artStage) spare++;
+      CHECK(imgRx.state() == XFER_RECEIVING && artCrc == crcD && artReady && artBuf == artSlots[artShown].buf && ((uint8_t*)artBuf)[0] == 0x44, "under memory pressure the displayed cover survives");
+      CHECK(spare == 0, "under memory pressure the spare covers are released first");
+      for (size_t off = 0, q = 0; off < odd.size(); off += 180, q++) { size_t n = std::min<size_t>(180, odd.size() - off); uint8_t p[200]; p[0] = 38; wr16(p + 1, (uint16_t)q); memcpy(p + 3, &odd[off], n); imgRx.onData(p, (uint8_t)(n + 3), 1); }
+      uint8_t e[1] = {38}; imgRx.onEnd(e, 1);
+      CHECK(imgRx.state() == XFER_DONE && artW == 64 && artH == 64 && artCrc == b.crc, "a cover of another size is received and shown"); }
+    // no room for a spare buffer: the cover is received in place (old behaviour) instead of failing, and the display recovers afterwards
+    { Bytes G2(64 * 64 * 2, 0x77); uint32_t crcF = crc32Of(G2.data(), G2.size());
+      artTestFailAlloc = true;
+      for (int i = 0; i < ART_SLOTS; i++) if (i != artShown && artSlots[i].buf) { free(artSlots[i].buf); artSlots[i] = ArtSlot(); }
+      ImgBegin b; b.xfer = 40; b.kind = KIND_ART; b.total = (uint32_t)G2.size(); b.crc = crcF; b.chunk = 180; b.w = 64; b.h = 64; imgRx.onBegin(b, 1);
+      CHECK(imgRx.state() == XFER_RECEIVING && !artReady, "without memory for a spare buffer the cover is received in place");
+      for (size_t off = 0, q = 0; off < G2.size(); off += 180, q++) { size_t n = std::min<size_t>(180, G2.size() - off); uint8_t p[200]; p[0] = 40; wr16(p + 1, (uint16_t)q); memcpy(p + 3, &G2[off], n); imgRx.onData(p, (uint8_t)(n + 3), 1); }
+      uint8_t e[1] = {40}; imgRx.onEnd(e, 1);
+      CHECK(imgRx.state() == XFER_DONE && artReady && artCrc == crcF && ((uint8_t*)artBuf)[0] == 0x77, "the in-place cover is shown when complete");
+      ImgBegin b2 = b; b2.xfer = 41; b2.w = 80; b2.h = 80; b2.total = 12800; b2.crc = 0x1234; imgRx.onBegin(b2, 1);
+      CHECK(imgRx.state() == XFER_FAILED && imgRx.status().reason == XR_NO_MEMORY, "a cover of another size without memory is refused with NO_MEMORY");
+      artTestFailAlloc = false; }
+  }
   printf("photo store tests: %d passed, %d failed\n", passed, failed); return failed ? 1 : 0;
 }

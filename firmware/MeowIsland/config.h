@@ -15,8 +15,8 @@ const char* NTP_1 = "pool.ntp.org";
 const char* NTP_2 = "time.google.com";
 const char* NTP_3 = "time.nist.gov";
 
-constexpr bool     TIME_24H          = true;   // false = 12-hour clock
-constexpr bool     LEADING_ZERO_12H  = false;  // 12-hour mode: "9:41" instead of "09:41"
+constexpr bool     TIME_24H          = false;   // false = 12-hour clock
+constexpr bool     LEADING_ZERO_12H  = true;  // 12-hour mode: "9:41" instead of "09:41"
 constexpr uint32_t WIFI_RETRY_MS     = 20000;  // reconnect attempt interval
 constexpr uint32_t WIFI_CONNECT_TIMEOUT_MS = 25000;   // a new Wi-Fi setup that has not connected by then is reported as failed
 
@@ -33,7 +33,7 @@ constexpr int8_t PIN_BTN  = 0;    // the DevKit's BOOT button (active low): tap 
 // ---- Display module variant (change here if your module differs)
 constexpr uint16_t TFT_W         = 240;
 constexpr uint16_t TFT_H         = 320;
-constexpr uint8_t  TFT_ROTATION  = 0;        // 0 portrait; 2 = portrait rotated 180
+constexpr uint8_t  TFT_ROTATION  = 2;        // 0 portrait; 2 = portrait rotated 180
 constexpr uint8_t  TFT_SPI_MODE  = SPI_MODE0;// try SPI_MODE3 if the screen stays white/black
 constexpr bool     TFT_INVERT    = false;    // flip if colours look negative
 constexpr bool     SWAP_RED_BLUE = false;    // true if red and blue are swapped
