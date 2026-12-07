@@ -76,6 +76,15 @@ fun main(args: Array<String>) {
     val many = P.notifs(true, false, List(8) { P.Notif(1, "a".repeat(12), "t".repeat(24), "x".repeat(48)) })
     check(many.size <= 203 && many[4].toInt() == 2, "notifications: only as many entries as fit one frame, newest first")
     vec("MUSIC2_LYRICS", P.music2(true, true, 2, 3, "SPOTIFY", "previous line", "the current line", "next line"), "art=1 sync=1 ly=2 idx=3 src=[SPOTIFY] prev=[previous line] cur=[the current line] next=[next line]")
+    run {   // phone-rendered lyric masks: 2 240 bytes = 12 frames of at most 190 mask bytes, same bytes the firmware test reads
+        val mask = ByteArray(P.LYR_BYTES) { (it * 7).toByte() }
+        val burst = P.lyricBurst(9, 3, mask)
+        check(burst.size == 12 && burst.all { it.size <= 3 + 8 + P.LYR_CHUNK } && burst[0][1].toInt() == P.MSG_LYRIC, "a lyric mask is 12 frames")
+        check(burst[0][3].toInt() == 9 && burst[0][4].toInt() == 0 && burst[0][5].toInt() == 3 && burst[0][6].toInt() == 0 && (burst[0][7].toInt() and 0xFF) == 224 && burst[0][9].toInt() == 80, "lyric chunk header: token, seq, line, width, height")
+        check(burst[11][4].toInt() == 11 && burst.sumOf { it.size - 3 - 8 } == P.LYR_BYTES, "the chunks carry every mask byte once, in order")
+        check(P.lyricBurst(1, 0, ByteArray(10)).isEmpty() && hex(P.lyricClear()) == "a5100200 00".replace(" ", ""), "wrong-size masks are not sent; clear is the 2-byte marker")
+        check(P.music2(false, false, 2, 1, "X", "", "", "", false, true)[3].toInt() == 4, "the video flag is bit 2")
+    }
     vec("MUSIC2_ART_PENDING", P.music2(false, false, 0, 0, "SPOTIFY", "", "", "", true), "art=0 sync=0 ly=0 idx=0 src=[SPOTIFY] prev=[] cur=[] next=[]")
     check(hex(P.music2(true, false, 0, 0, "", "", "", "")).startsWith("a50b") && P.music2(false, false, 0, 0, "", "", "", "", true)[3].toInt() == 8 && P.music2(true, true, 0, 0, "", "", "", "")[3].toInt() == 3, "the art-pending flag is bit 3 and leaves the other flags alone")
     run {   // status with the album-art CRC (38 bytes): the CRC of the cover on the display is parsed, older firmware reports none
@@ -86,8 +95,6 @@ fun main(args: Array<String>) {
     }
     vec("MUSIC2_CAPTIONS", P.music2(false, false, 0, 0, "YOUTUBE", "", "", ""), "art=0 sync=0 ly=0 idx=0 src=[YOUTUBE] prev=[] cur=[] next=[]")
     vec("MUSIC2_OFF", P.music2(false, false, 4, 0, "SPOTIFY", "", "", ""), "art=0 sync=0 ly=4 idx=0 src=[SPOTIFY] prev=[] cur=[] next=[]")
-    vec("MUSIC2_CAPTION_SETUP", P.music2(false, false, P.LY_CAPTION_SETUP, 0, "YOUTUBE", "", "", ""), "art=0 sync=0 ly=7 idx=0 src=[YOUTUBE] prev=[] cur=[] next=[]")
-    vec("MUSIC2_CAPTION_WAIT", P.music2(false, false, P.LY_CAPTION_WAIT, 0, "BRAVE", "", "", ""), "art=0 sync=0 ly=8 idx=0 src=[BRAVE] prev=[] cur=[] next=[]")
     vec("MUSIC2_CAPTION_LIVE", P.music2(true, false, P.LY_AVAILABLE, 2, "YOUTUBE", "an earlier caption line", "the newest words being spoken", ""), "art=1 sync=0 ly=2 idx=2 src=[YOUTUBE] prev=[an earlier caption line] cur=[the newest words being spoken] next=[]")
     check(P.music2(false, false, 99, 0, null, null, "c".repeat(200), null).size <= 203, "music extras never exceed one frame")
     vec("IMG_BEGIN", P.imgBegin(7, P.KIND_PHOTO, 5000, 0xDEADBEEFL, 180, 240, 320, 3), "xfer=7 kind=2 total=5000 crc=deadbeef chunk=180 w=240 h=320 slot=3")

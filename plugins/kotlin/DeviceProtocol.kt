@@ -21,6 +21,8 @@ object DeviceProtocol {
     // protocol additions (firmware/MeowIsland/protocol.h documents every byte)
     const val MSG_SCREENTIME = 0x09; const val MSG_NOTIFS = 0x0A; const val MSG_MUSIC2 = 0x0B
     const val MSG_IMG_BEGIN = 0x0C; const val MSG_IMG_DATA = 0x0D; const val MSG_IMG_END = 0x0E; const val MSG_IMG_CTRL = 0x0F
+    const val MSG_LYRIC = 0x10                            // phone-rendered lyric mask (Devanagari, Urdu, CJK, ...), see lyricBurst
+    const val LYR_W = 224; const val LYR_H = 80; const val LYR_ROW = LYR_W / 8; const val LYR_CHUNK = 190; const val LYR_BYTES = LYR_ROW * LYR_H
 
     const val SCREEN_CLOCK = 0; const val SCREEN_STEPS = 1; const val SCREEN_MUSIC = 2
     const val SCREEN_SCREENTIME = 3; const val SCREEN_NOTIFS = 4; const val SCREEN_GALLERY = 5; const val SCREEN_LAST = 5
@@ -39,11 +41,10 @@ object DeviceProtocol {
     // firmware 1.3 appends 15 gallery bytes (photo mask, shown slot, interval, flash free/total KB, digest) to the status: after byte 19 on firmware without the
     // album-art CRC (34 bytes in all), after byte 23 on firmware with it (38 bytes in all). The total length tells which; see parseStatus.
     const val GAL_STATUS_LEN = 15; const val STATUS_GAL_LEN = STATUS_FULL_LEN + GAL_STATUS_LEN; const val STATUS_GAL_OLD_LEN = STATUS_XFER_LEN + GAL_STATUS_LEN   // 38 / 34 bytes
-    const val IMG_CHUNK = 180
+    const val IMG_CHUNK = 190
     const val XFER_IDLE = 0; const val XFER_RECEIVING = 1; const val XFER_DONE = 2; const val XFER_FAILED = 3
     // lyric states carried by MUSIC2
     const val LY_NA = 0; const val LY_LOADING = 1; const val LY_AVAILABLE = 2; const val LY_UNAVAILABLE = 3; const val LY_PROVIDER_OFF = 4; const val LY_OFFLINE = 5; const val LY_UNSYNCED = 6
-    const val LY_CAPTION_SETUP = 7; const val LY_CAPTION_WAIT = 8      // non-Spotify sources: Live Caption needs turning on / nothing heard yet
 
     fun frame(type: Int, payload: ByteArray = ByteArray(0)): ByteArray {
         require(payload.size <= 200) { "payload too large" }
@@ -148,10 +149,10 @@ object DeviceProtocol {
     }
 
     // ------------------------------------------------------------------ music extras: source name + lyric lines
-    fun music2(hasArt: Boolean, synced: Boolean, lyricState: Int, lineIdx: Int, src: String?, prev: String?, cur: String?, next: String?, artPending: Boolean = false): ByteArray {
+    fun music2(hasArt: Boolean, synced: Boolean, lyricState: Int, lineIdx: Int, src: String?, prev: String?, cur: String?, next: String?, artPending: Boolean = false, video: Boolean = false): ByteArray {
         fun s(t: String?, max: Int) = ascii(t, max).toByteArray(Charsets.US_ASCII)
         val a = s(src, M2_SRC); val p = s(prev, M2_PREV); val c = s(cur, M2_CUR); val n = s(next, M2_NEXT)
-        val flags = (if (hasArt) 1 else 0) or (if (synced) 2 else 0) or (if (artPending) 8 else 0)   // bit 3: a cover is on its way, keep the previous one for a moment
+        val flags = (if (hasArt) 1 else 0) or (if (synced) 2 else 0) or (if (video) 4 else 0) or (if (artPending) 8 else 0)   // bit 3: a cover is on its way, keep the previous one for a moment
         return frame(MSG_MUSIC2, byteArrayOf(flags.toByte(), lyricState.coerceIn(0, 8).toByte()) + le16(lineIdx.coerceIn(0, 65535)) +
             byteArrayOf(a.size.toByte()) + a + byteArrayOf(p.size.toByte()) + p + byteArrayOf(c.size.toByte()) + c + byteArrayOf(n.size.toByte()) + n)
     }
@@ -163,6 +164,19 @@ object DeviceProtocol {
         frame(MSG_IMG_BEGIN, byteArrayOf(xfer.toByte(), kind.toByte()) + le32(total.toLong()) + le32(crc) + le16(chunk) + le16(w) + le16(h) +
             (if (kind == KIND_PHOTO) byteArrayOf(slot.coerceIn(0, PHOTO_SLOTS - 1).toByte()) else ByteArray(0)))
     fun imgData(xfer: Int, seq: Int, data: ByteArray, off: Int, len: Int) = frame(MSG_IMG_DATA, byteArrayOf(xfer.toByte()) + le16(seq) + data.copyOfRange(off, off + len))
+    /** Clears the lyric masks on the display. */
+    fun lyricClear() = frame(MSG_LYRIC, byteArrayOf(0, 0))
+    /** One piece of a lyric mask: [token u8][seq u8][line u16][w u16][h u16][mask bytes], at most LYR_CHUNK mask bytes. */
+    fun lyricChunk(token: Int, seq: Int, line: Int, mask: ByteArray, off: Int, len: Int) =
+        frame(MSG_LYRIC, byteArrayOf(token.toByte(), seq.toByte()) + le16(line.coerceIn(0, 65535)) + le16(LYR_W) + le16(LYR_H) + mask.copyOfRange(off, off + len))
+    /** The whole mask of one lyric line (lineIdx = the MUSIC2 line it belongs to) as the frames to send, in order. Empty when the mask has the wrong size. */
+    fun lyricBurst(token: Int, line: Int, mask: ByteArray): List<ByteArray> {
+        if (mask.size != LYR_BYTES) return emptyList()
+        val out = ArrayList<ByteArray>()
+        var off = 0; var seq = 0
+        while (off < mask.size) { val n = minOf(LYR_CHUNK, mask.size - off); out.add(lyricChunk(token, seq, line, mask, off, n)); off += n; seq++ }
+        return out
+    }
     fun imgEnd(xfer: Int) = frame(MSG_IMG_END, byteArrayOf(xfer.toByte()))
     fun imgCtrl(op: Int) = frame(MSG_IMG_CTRL, byteArrayOf(op.toByte()))
     /** Removes one photo from the display. */

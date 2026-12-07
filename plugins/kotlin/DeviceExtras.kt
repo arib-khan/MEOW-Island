@@ -141,65 +141,166 @@ object DeviceExtras {
         Lyrics.reset()
     }
 
+    /** "original" (default): lyrics in the song's own language/script. "english": machine-translated English where the original is not English. */
+    fun lyricsLanguage(ctx: Context): String = if ((prefs(ctx).getString("lyricsLanguage", "original") ?: "original") == "english") "english" else "original"
+    fun setLyricsLanguage(ctx: Context, v: String) {
+        prefs(ctx).edit().putString("lyricsLanguage", if (v == "english") "english" else "original").apply()
+        Lyrics.languageChanged(ctx)
+    }
+
+    /** User timing correction in milliseconds (positive = lines appear earlier). For the rare song whose time stamps are shifted. */
+    fun lyricsOffsetMs(ctx: Context): Int = prefs(ctx).getInt("lyricsOffsetMs", 0).coerceIn(-3000, 3000)
+    fun setLyricsOffsetMs(ctx: Context, ms: Int) { prefs(ctx).edit().putInt("lyricsOffsetMs", ms.coerceIn(-3000, 3000)).apply() }
+
     /**
-     * Lyrics for whatever music app is playing (YouTube and video apps are excluded by [NowPlaying.lyricsEligible]). Opt-in: with
-     * the switch off nothing leaves the phone. State machine per track:
+     * Lyrics for whatever music app is playing (YouTube and video apps are excluded: Provider.isVideo). Opt-in: with the switch off
+     * nothing leaves the phone. State machine per track:
      *   provider off -> PROVIDER_OFF; fetching -> LOADING; timestamped lines -> AVAILABLE; plain text only -> UNSYNCED
      *   (shown without pretending it is in time); no source found -> UNAVAILABLE; network failure -> OFFLINE.
+     *
+     * What the display shows for a song whose lyrics are not in a Latin script ([mode]):
+     *   original  - the lyrics as written, drawn by the phone (LyricBandRenderer) so every script works
+     *   english   - a machine translation, line by line with the original time stamps (the user chose it, or the original could not be drawn)
+     *   romanized - the original transliterated to Latin letters (this phone cannot draw the script and no translation is available)
      */
     object Lyrics {
         // One background lookup at a time. Only the newest song waits in the queue, so skipping tracks quickly cannot build a backlog
         // of slow lookups; the running request is left to finish and its result is discarded by the key check below.
         private val exec = ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS, LinkedBlockingQueue<Runnable>(1), ThreadPoolExecutor.DiscardOldestPolicy())
+        private val xexec = ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS, LinkedBlockingQueue<Runnable>(2), ThreadPoolExecutor.DiscardOldestPolicy())
         private val service = LyricsService(listOf(LrcLibProvider(), LyricsOvhProvider()))
         @Volatile private var key = ""
         @Volatile var state = DeviceProtocol.LY_NA; private set
         @Volatile var detail = ""; private set                 // what the last lookup answered (shown in the app to diagnose problems)
         @Volatile var providerName = ""; private set
+        @Volatile var mode = "original"; private set
+        @Volatile private var original: List<Lrc.Line> = emptyList()
         @Volatile private var syncedLines: List<Lrc.Line> = emptyList()
         @Volatile private var plainLines: List<String> = emptyList()
         @Volatile private var offlineAt = 0L
+        @Volatile private var xlateKey = ""
         private val cache = object : LinkedHashMap<String, LyricsResult>(16, 0.75f, true) { override fun removeEldestEntry(e: MutableMap.MutableEntry<String, LyricsResult>?) = size > 32 }
+        private val xcache = object : LinkedHashMap<String, List<Lrc.Line>>(8, 0.75f, true) { override fun removeEldestEntry(e: MutableMap.MutableEntry<String, List<Lrc.Line>>?) = size > 16 }
 
-        fun reset() { key = ""; state = DeviceProtocol.LY_NA; detail = ""; providerName = ""; syncedLines = emptyList(); plainLines = emptyList() }
+        /** The display is a little behind the phone (Bluetooth write + drawing), so a line is chosen this much early. */
+        const val LEAD_MS = 250L
+
+        init { LyricsLatin.hook = { t -> IcuLatin.toAscii(t) } }
+
+        fun reset() {
+            key = ""; state = DeviceProtocol.LY_NA; detail = ""; providerName = ""; mode = "original"; xlateKey = ""
+            original = emptyList(); syncedLines = emptyList(); plainLines = emptyList()
+        }
         fun hasBand(): Boolean = state == DeviceProtocol.LY_AVAILABLE || state == DeviceProtocol.LY_UNSYNCED
 
         fun update(ctx: Context, eligible: Boolean, title: String, artist: String, album: String, durationSec: Int) {
             if (!eligible || title.isBlank()) { reset(); return }
             if (lyricsProvider(ctx) != "online") {
-                key = ""; state = DeviceProtocol.LY_PROVIDER_OFF; detail = ""; providerName = ""; syncedLines = emptyList(); plainLines = emptyList(); return
+                key = ""; state = DeviceProtocol.LY_PROVIDER_OFF; detail = ""; providerName = ""; mode = "original"
+                original = emptyList(); syncedLines = emptyList(); plainLines = emptyList(); return
             }
             val q = LyricsQuery(title, artist, album, durationSec)
             val k = Provider.cacheKey("lyrics", "", title, artist, album) + "|" + durationSec
             val retryOffline = state == DeviceProtocol.LY_OFFLINE && System.currentTimeMillis() - offlineAt > 60_000L
             if (k == key && !retryOffline) return
-            key = k; syncedLines = emptyList(); plainLines = emptyList(); providerName = ""
+            key = k; original = emptyList(); syncedLines = emptyList(); plainLines = emptyList(); providerName = ""; mode = "original"; xlateKey = ""
             val hit = synchronized(cache) { cache[k] }
-            if (hit != null) { apply(hit); return }
+            if (hit != null) { apply(ctx, hit); return }
             state = DeviceProtocol.LY_LOADING; detail = "looking up…"
             exec.execute {
+                IcuLatin.warm()                                   // transliteration rules (cross-script matching, fallback text); loaded off the main thread
                 val r = try { service.fetch(q) } catch (e: Exception) { LyricsResult(DeviceProtocol.LY_OFFLINE, detail = "error: " + e.javaClass.simpleName) }
                 if (key == k) {
-                    apply(r)
+                    apply(ctx, r)
                     if (r.state == DeviceProtocol.LY_OFFLINE) offlineAt = System.currentTimeMillis() else synchronized(cache) { cache[k] = r }
                     DeviceLink.requestSync()
                 }
             }
         }
 
-        private fun apply(r: LyricsResult) {
+        private fun apply(ctx: Context, r: LyricsResult) {
             // lines first, state last: a reader that sees AVAILABLE also sees the lines (volatile write ordering)
-            syncedLines = r.synced; plainLines = r.plain; detail = r.detail; providerName = r.provider; state = r.state
+            original = r.synced; syncedLines = r.synced; plainLines = r.plain; detail = r.detail; providerName = r.provider; mode = "original"
+            if (r.state == DeviceProtocol.LY_AVAILABLE) present(ctx)
+            state = r.state
+        }
+
+        private fun isNonLatin(l: List<Lrc.Line>): Boolean {
+            val sb = StringBuilder()
+            for (x in l) { sb.append(x.text); sb.append(' ') }
+            return LyricScript.nonLatinShare(sb.toString()) >= 0.3
+        }
+
+        /** Chooses what [syncedLines] holds for the current language setting. */
+        private fun present(ctx: Context) {
+            val k = key; val o = original
+            if (o.isEmpty()) return
+            if (!isNonLatin(o)) { syncedLines = o; mode = "original"; return }
+            if (lyricsLanguage(ctx) == "english") {
+                val hit = synchronized(xcache) { xcache[k] }
+                if (hit != null) { syncedLines = hit; mode = "english"; return }
+                syncedLines = o; mode = "original"
+                startTranslation(k, o)
+            } else {
+                syncedLines = o
+                if (mode != "romanized") mode = "original"
+            }
+        }
+
+        /** The user switched the language setting while a song is playing. */
+        fun languageChanged(ctx: Context) {
+            if (state == DeviceProtocol.LY_AVAILABLE) { mode = "original"; present(ctx); DeviceLink.requestSync() }
+        }
+
+        /** The phone has no glyphs for this song's script: show a Latin transliteration and look for an English translation. */
+        fun reportUnrenderable(ctx: Context) {
+            if (state != DeviceProtocol.LY_AVAILABLE || mode != "original") return
+            val k = key; val o = original
+            if (o.isEmpty()) return
+            mode = "romanized"
+            detail = "this phone cannot draw the lyrics' script; showing a Latin transliteration"
+            if (lyricsLanguage(ctx) != "english") startTranslation(k, o)
+        }
+
+        private fun startTranslation(k: String, o: List<Lrc.Line>) {
+            if (xlateKey == k) return
+            xlateKey = k
+            val texts = ArrayList<String>(o.size)
+            for (x in o) texts.add(x.text)
+            xexec.execute {
+                val res = LyricsTranslator.toEnglish(texts)
+                if (key == k) {
+                    val tl = res.lines
+                    if (tl != null && tl.size == o.size) {
+                        val out = ArrayList<Lrc.Line>(o.size)
+                        for (i in o.indices) out.add(Lrc.Line(o[i].ms, tl[i]))
+                        synchronized(xcache) { xcache[k] = out }
+                        syncedLines = out; mode = "english"; detail = "English translation (machine translated)"
+                    } else {
+                        detail = "English translation unavailable: " + res.reason
+                    }
+                    DeviceLink.requestSync()
+                }
+            }
         }
 
         class Current(val idx: Int, val prev: String, val cur: String, val next: String)
 
-        /** Only meaningful when [state] == AVAILABLE. Before the first timestamp the current line is empty and the first line is "next". */
-        fun current(posMs: Long): Current {
-            val l = syncedLines; val i = Lrc.indexAt(l, posMs)
-            return if (i < 0) Current(-1, "", "", l.firstOrNull { it.text.isNotBlank() }?.text ?: "")
+        /** Playback position moved by the display lead and the user's correction; use this, not the raw position, to pick a line. */
+        fun leadPos(ctx: Context, posMs: Long): Long = posMs + LEAD_MS + lyricsOffsetMs(ctx)
+
+        private fun windowAt(l: List<Lrc.Line>, i: Int): Current =
+            if (i < 0) Current(-1, "", "", l.firstOrNull { it.text.isNotBlank() }?.text ?: "")
             else Current(i, Lrc.neighbour(l, i, -1), l[i].text, Lrc.neighbour(l, i, 1))
-        }
+
+        /** Only meaningful when [state] == AVAILABLE. Before the first timestamp the current line is empty and the first line is "next". */
+        fun current(posMs: Long): Current { val l = syncedLines; return windowAt(l, Lrc.indexAt(l, posMs)) }
+
+        /** The three lines around line [i] (0-based), or idx -1 when there is no such line. Used to prepare the next line before it is due. */
+        fun window(i: Int): Current { val l = syncedLines; return if (i < 0 || i >= l.size) Current(-1, "", "", "") else windowAt(l, i) }
+
+        /** Milliseconds until the line after the current one is due at [posMs], or -1. */
+        fun msUntilNext(posMs: Long): Long = Lrc.msUntilNext(syncedLines, posMs)
 
         /**
          * A moving three-line window over plain lyrics. The lines have no timestamps, so this is reading pagination (one line every

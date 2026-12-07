@@ -72,11 +72,11 @@ export const devx = {
   notifsGet: async (): Promise<{ enabled: boolean; access: boolean; count: number; preview: boolean } | null> => parse(await Dv.deviceNotifsGet()),
   notifsSetEnabled: (on: boolean): Promise<boolean> => Dv.deviceNotifsSetEnabled(on),
   notifsClear: (): Promise<boolean> => Dv.deviceNotifsClear(),
-  lyricsGet: async (): Promise<{ provider: 'off' | 'lrclib'; state: number; detail: string } | null> => parse(await Dv.deviceLyricsGet()),
-  captionsGet: async (): Promise<{ enabled: boolean; service: boolean; liveCaption: number; lines: number } | null> => parse(await Dv.deviceCaptionsGet()),
-  captionsSetEnabled: (on: boolean): Promise<boolean> => Dv.deviceCaptionsSetEnabled(on),
-  captionsOpenAccessibility: () => Dv.deviceCaptionsOpenAccessibility(),
-  lyricsSetProvider: (name: 'off' | 'lrclib'): Promise<string> => Dv.deviceLyricsSetProvider(name),
+  lyricsGet: async (): Promise<{ provider: 'off' | 'online'; state: number; detail: string; language: 'original' | 'english'; offsetMs: number; mode: 'original' | 'english' | 'romanized' } | null> => parse(await Dv.deviceLyricsGet()),
+  lyricsSetProvider: (name: 'off' | 'online'): Promise<string> => Dv.deviceLyricsSetProvider(name),
+  lyricsSetLanguage: (language: 'original' | 'english'): Promise<string> => Dv.deviceLyricsSetLanguage(language),
+  /** Timing correction in milliseconds (positive = lines appear earlier). */
+  lyricsSetOffset: (ms: number): Promise<number> => Dv.deviceLyricsSetOffset(ms),
   /** Opens the picture picker (several pictures at once). They are made upright, compressed heavily and added; resolves null when cancelled. Progress arrives as "galleryProgress" events. */
   galleryPick: async (): Promise<AddResult | null> => { const r = await Dv.galleryPick(); return r ? parse(r) : null; },
   galleryList: async (): Promise<Library | null> => parse(await Dv.galleryList()),

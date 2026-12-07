@@ -54,6 +54,28 @@ object LyricBandRenderer {
         }
     }
 
+    /**
+     * False when this phone has no glyph for some letter of the lines (it would be drawn as an empty box). The caller then falls back to a
+     * transliteration or an English translation instead of putting boxes on the display.
+     */
+    fun canRender(vararg lines: String): Boolean {
+        return try {
+            val p = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.create("sans-serif", Typeface.NORMAL); textSize = TEXT_SIZE }
+            var ok = true
+            for (t in lines) {
+                var i = 0
+                while (i < t.length) {
+                    val cp = t.codePointAt(i)
+                    if (Character.isLetter(cp) && !p.hasGlyph(String(Character.toChars(cp)))) ok = false
+                    i += Character.charCount(cp)
+                }
+            }
+            ok
+        } catch (e: Exception) {
+            true
+        }
+    }
+
     private fun paint(bold: Boolean, text: String): TextPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         typeface = Typeface.create("sans-serif", if (bold) Typeface.BOLD else Typeface.NORMAL)
         textSize = TEXT_SIZE

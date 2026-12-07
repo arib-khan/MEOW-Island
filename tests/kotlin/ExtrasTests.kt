@@ -1,7 +1,10 @@
 import com.smartisland.app.DeviceProtocol as P
 import com.smartisland.app.ImageSender
-import com.smartisland.app.CaptionBuffer
 import com.smartisland.app.Lrc
+import com.smartisland.app.LyricScript
+import com.smartisland.app.LyricsLatin
+import com.smartisland.app.LyricsMatcher
+import com.smartisland.app.LyricsQuery
 import java.io.ByteArrayOutputStream
 import java.util.Random
 
@@ -95,15 +98,29 @@ fun extrasTests() {
     run { var lost = false; val s = ImageSender(2, P.KIND_ART, ByteArray(100), 80, 80, { }, { ok, _, msg -> lost = !ok && msg.contains("connection")}); s.start(0); s.linkLost(); check(lost && s.done, "sender: link loss ends the transfer with an explanation") }
     run { val dev = SimDevice(); val r = runTransfer(ByteArray(80 * 80 * 2) { it.toByte() }, P.KIND_ART, dev, 0.2, 0.1, 8); check(r.ok == true && dev.storedCrc == 0L, "sender: album art transfers and does not touch the stored custom design") }
 
-    // ---- live caption buffer ----
-    val cb = CaptionBuffer(3, 12_000L)
-    cb.push("so what I", 1000); cb.push("so what I wanted to say", 1300); cb.push("so what I wanted to say earlier", 1600)
-    check(cb.recent(1700) == listOf("so what I wanted to say earlier"), "captions: a growing sentence replaces itself instead of piling up lines")
-    cb.push("is that the update", 2500); cb.push("changes everything", 3500); cb.push("really", 4500)
-    check(cb.recent(4600).size == 3 && cb.recent(4600)[2] == "really" && cb.recent(4600)[0] == "is that the update", "captions: at most the last three lines, newest last")
-    check(cb.recent(4600 + 13_000).isEmpty(), "captions: silence clears the lines")
-    cb.push("new sentence after silence", 30_000); check(cb.recent(30_100) == listOf("new sentence after silence"), "captions: old lines do not come back after silence")
-    cb.push("x", 30_200); cb.push("   ", 30_300); check(cb.recent(30_400).size == 1, "captions: empty or one-character text is ignored")
-    cb.clear(); check(cb.recent(30_500).isEmpty(), "captions: clear")
-    check(CaptionBuffer.tail("short text", 56) == "short text" && CaptionBuffer.tail("word ".repeat(30), 56).length <= 56 && !CaptionBuffer.tail("word ".repeat(30), 56).startsWith("ord"), "captions: long text keeps its newest words, from a word boundary")
+    // ---- lyrics: scripts, timing, matching across scripts ----
+    check(LyricScript.needsMask("\u0924\u0941\u092E \u0939\u0940 \u0939\u094B") && LyricScript.needsMask("\u0627\u0631\u062F\u0648") && LyricScript.needsMask("\uD55C\uAD6D\uC5B4"), "script: Devanagari, Arabic/Urdu and Hangul need the phone-drawn mask")
+    check(!LyricScript.needsMask("Caf\u00E9 na\u00EFve") && !LyricScript.needsMask("plain ascii, 123") && !LyricScript.needsMask(""), "script: accented Latin and ASCII stay on the ASCII path")
+    check(LyricScript.sourceLang("\u0924\u0941\u092E \u0939\u0940 \u0939\u094B") == "hi" && LyricScript.sourceLang("\u0627\u0631\u062F\u0648 \u0632\u0628\u0627\u0646") == "ur" && LyricScript.sourceLang("hello") == "auto", "script: translation source language")
+    run {
+        val l = Lrc.parse("[00:10.00]one\n[00:20.00]two\n[00:30.00]three")
+        check(Lrc.msUntilNext(l, 5_000L) == 5_000L && Lrc.msUntilNext(l, 10_000L) == 10_000L && Lrc.msUntilNext(l, 29_900L) == 100L && Lrc.msUntilNext(l, 30_000L) == -1L, "lyrics: time until the next line (the phone changes the line exactly on time)")
+    }
+    run {
+        val q = LyricsQuery("Song", "Artist", "Album", 200)
+        val exact = LyricsMatcher.Candidate("Song", "Artist", "Album", 201, synced = "[00:01.00]a\n[00:02.00]b")
+        val other = LyricsMatcher.Candidate("Song", "Artist", "Album", 230, synced = "[00:01.00]a\n[00:02.00]b")
+        check(LyricsMatcher.pick(q, listOf(other, exact)) === exact, "match: the recording with the same length beats a similarly named one")
+        check(LyricsMatcher.syncedUsable(q, exact) && !LyricsMatcher.syncedUsable(q, other) && LyricsMatcher.syncedUsable(LyricsQuery("Song", "Artist", "", 0), other), "match: time stamps of another length are not trusted; unknown length is accepted")
+        check(LyricsMatcher.pick(q, listOf(other)) === other && !LyricsMatcher.syncedUsable(q, other), "match: a differing length may still give plain text, never synced")
+    }
+    run {   // the player says Devanagari, the lyrics database says Latin
+        LyricsLatin.hook = { t -> when (t) { "\u0924\u0941\u092E \u0939\u0940 \u0939\u094B" -> "tuma hi ho"; "\u0905\u0930\u093F\u091C\u0940\u0924 \u0938\u093F\u0902\u0939" -> "arijita simha"; else -> t } }
+        val q = LyricsQuery("\u0924\u0941\u092E \u0939\u0940 \u0939\u094B", "\u0905\u0930\u093F\u091C\u0940\u0924 \u0938\u093F\u0902\u0939", "", 262)
+        val c = LyricsMatcher.Candidate("Tum Hi Ho", "Arijit Singh", "Aashiqui 2", 262, synced = "[00:01.00]a\n[00:02.00]b")
+        check(LyricsMatcher.pick(q, listOf(c)) === c, "match: Devanagari title/artist finds the Latin entry when the length agrees")
+        check(LyricsMatcher.pick(LyricsQuery(q.title, q.artist, "", 300), listOf(c)) == null, "match: across scripts a different length is not accepted")
+        check(LyricsMatcher.pick(q, listOf(LyricsMatcher.Candidate("Kesariya", "Arijit Singh", "", 262, synced = "[00:01.00]a\n[00:02.00]b"))) == null, "match: a different song is still rejected across scripts")
+        LyricsLatin.hook = null
+    }
 }

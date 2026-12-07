@@ -33,7 +33,7 @@ static meow::Frame imgQ[IMGQ_N];
 static volatile uint8_t imgQHead = 0, imgQTail = 0;
 // The phone-rendered lyric mask also arrives as a burst of chunks that must all be handled. It has its own small queue so a big
 // image transfer cannot make the lyrics stutter (and vice versa).
-constexpr uint8_t LYRQ_N = 16;
+constexpr uint8_t LYRQ_N = 32;                 // two mask bursts (12 frames each) must fit even when the loop is busy drawing
 static meow::Frame lyrQ[LYRQ_N];
 static volatile uint8_t lyrQHead = 0, lyrQTail = 0;
 static meow::FrameAssembler bleAssembler;            // touched only by the BLE task

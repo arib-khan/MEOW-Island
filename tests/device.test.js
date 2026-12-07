@@ -92,7 +92,7 @@ test('captions: YouTube caption/subtitle extraction is gone, not just switched o
   const extras = fs.readFileSync(path.join(root, 'plugins/kotlin/DeviceExtras.kt'), 'utf8');
   assert.ok(!/Captions|captionState|captionsEnabled/.test(extras), 'no caption buffer or caption state anymore');
   const ui = fs.readFileSync(path.join(root, 'src/screens/DeviceExtras.tsx'), 'utf8');
-  assert.ok(!/caption/i.test(ui), 'no caption switch in the app');
+  assert.ok(!/captionsGet|captionsSetEnabled|captionsOpenAccessibility|toggleCaptions|Live Caption|caption access/i.test(ui) && !/caption/i.test(fs.readFileSync(path.join(root, 'src/native.ts'), 'utf8')), 'no caption switch in the app');
   const proto = fs.readFileSync(path.join(root, 'firmware/MeowIsland/protocol.h'), 'utf8');
   assert.ok(!/caption/i.test(proto), 'protocol no longer documents caption states');
 });

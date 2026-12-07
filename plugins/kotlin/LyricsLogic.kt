@@ -43,6 +43,12 @@ object Lrc {
         return ans
     }
 
+    /** Milliseconds until the next line starts (at least 1), or -1 when the current line is the last one. Lets the phone change the line exactly on time. */
+    fun msUntilNext(lines: List<Line>, posMs: Long): Long {
+        val i = indexAt(lines, posMs) + 1
+        return if (i < lines.size) (lines[i].ms - posMs).coerceAtLeast(1L) else -1L
+    }
+
     /** Non-blank text of a neighbouring line (instrumental gaps are skipped), or "". */
     fun neighbour(lines: List<Line>, idx: Int, dir: Int): String {
         var i = idx + dir
@@ -135,6 +141,63 @@ object PlainLyrics {
     } catch (e: Exception) { "" }
 }
 
+/** Transliteration hook. The app installs one that turns any script into plain ASCII letters (ICU); without it text passes through unchanged. */
+object LyricsLatin {
+    @Volatile var hook: ((String) -> String)? = null
+    fun toAscii(s: String): String {
+        val h = hook ?: return s
+        return try { h(s) } catch (e: Exception) { s }
+    }
+}
+
+/** Which writing system a text uses. The TFT's own fonts are ASCII only, so anything else has to be drawn by the phone (LyricBandRenderer). */
+object LyricScript {
+    /** A letter or digit outside Latin (Devanagari, Arabic/Urdu, CJK, Hangul, Cyrillic, Thai, ...). Accented Latin letters are not counted. */
+    fun isNonLatin(ch: Char): Boolean = ch.code > 0x2FF && Character.isLetterOrDigit(ch)
+
+    fun needsMask(vararg texts: String): Boolean {
+        for (t in texts) for (ch in t) if (isNonLatin(ch)) return true
+        return false
+    }
+
+    /** Share (0..1) of the letters that are outside Latin. */
+    fun nonLatinShare(s: String): Double {
+        var letters = 0; var non = 0
+        for (ch in s) if (Character.isLetter(ch)) { letters++; if (ch.code > 0x24F) non++ }
+        return if (letters == 0) 0.0 else non.toDouble() / letters
+    }
+
+    /** ISO code of the dominant non-Latin script (what a translation service needs as the source language), or "auto". */
+    fun sourceLang(s: String): String {
+        var dev = 0; var ara = 0; var kana = 0; var han = 0; var hang = 0; var cyr = 0; var thai = 0
+        var tam = 0; var tel = 0; var ben = 0; var guj = 0; var pan = 0; var kan = 0; var mal = 0
+        for (ch in s) {
+            when (ch.code) {
+                in 0x0900..0x097F -> dev++
+                in 0x0600..0x06FF, in 0x0750..0x077F, in 0xFB50..0xFDFF, in 0xFE70..0xFEFF -> ara++
+                in 0x3040..0x30FF -> kana++
+                in 0x4E00..0x9FFF -> han++
+                in 0xAC00..0xD7AF, in 0x1100..0x11FF -> hang++
+                in 0x0400..0x04FF -> cyr++
+                in 0x0E00..0x0E7F -> thai++
+                in 0x0B80..0x0BFF -> tam++
+                in 0x0C00..0x0C7F -> tel++
+                in 0x0980..0x09FF -> ben++
+                in 0x0A80..0x0AFF -> guj++
+                in 0x0A00..0x0A7F -> pan++
+                in 0x0C80..0x0CFF -> kan++
+                in 0x0D00..0x0D7F -> mal++
+                else -> { }
+            }
+        }
+        val counts = listOf("hi" to dev, "ur" to ara, "ja" to (kana + if (kana > 0) han else 0), "zh" to (if (kana == 0) han else 0), "ko" to hang, "ru" to cyr,
+            "th" to thai, "ta" to tam, "te" to tel, "bn" to ben, "gu" to guj, "pa" to pan, "kn" to kan, "ml" to mal)
+        var best = "auto"; var n = 0
+        for (c in counts) if (c.second > n) { best = c.first; n = c.second }
+        return best
+    }
+}
+
 /**
  * Decides whether a provider's search result is really the track that is playing. Title, artist, album and length all count, and
  * versions that the playing track does not mention (live, remix, cover, acoustic, karaoke, sped up, ...) are rejected outright, so
@@ -218,6 +281,43 @@ object LyricsMatcher {
     private fun splitArtists(s: String): List<String> =
         fold(s).split(Regex("\\s*(?:,|&|;|\\bfeat\\b|\\bft\\b|\\bx\\b|\\band\\b)\\s*")).map { it.trim() }.filter { it.isNotEmpty() }
 
+    private fun skeleton(s: String): String {
+        val a = fold(LyricsLatin.toAscii(s)).replace(" ", "")
+        val sb = StringBuilder()
+        for (ch in a) {
+            if ("aeiouy".indexOf(ch) >= 0) continue
+            if (sb.isNotEmpty() && sb[sb.length - 1] == ch) continue
+            sb.append(ch)
+        }
+        return sb.toString()
+    }
+
+    /** True when exactly one of the two texts is in a non-Latin script (e.g. the player says "तुम ही हो", the lyrics database says "Tum Hi Ho"). */
+    fun scriptsDiffer(a: String, b: String): Boolean = LyricScript.needsMask(a) != LyricScript.needsMask(b)
+
+    /** Similarity that also works across scripts: both texts are transliterated to Latin letters and compared (plain and as a vowel-less skeleton, since romanisations disagree on vowels). */
+    fun textSim(a: String, b: String): Double {
+        val direct = similarity(a, b)
+        if (!LyricScript.needsMask(a) && !LyricScript.needsMask(b)) return direct
+        val viaLatin = similarity(LyricsLatin.toAscii(a), LyricsLatin.toAscii(b))
+        val sa = skeleton(a); val sb = skeleton(b)
+        val viaSkeleton = if (sa.length >= 2 && sb.length >= 2) similarity(sa, sb) * 0.92 else 0.0
+        return maxOf(direct, viaLatin * 0.97, viaSkeleton)
+    }
+
+    /** Largest length difference (seconds) at which a candidate's time stamps still belong to the playing recording. A radio edit or a different master shifts every line. */
+    const val SYNC_TOLERANCE_SEC = 6
+
+    /** Difference in seconds, or -1 when either length is unknown. */
+    fun durationGap(querySec: Int, candidateSec: Int): Int = if (querySec <= 0 || candidateSec <= 0) -1 else Math.abs(querySec - candidateSec)
+
+    /** True when the candidate has time stamps AND they can be trusted for the playing recording (length unknown on either side counts as plausible). */
+    fun syncedUsable(q: LyricsQuery, c: Candidate): Boolean {
+        if (c.synced.isBlank()) return false
+        val g = durationGap(q.durationSec, c.durationSec)
+        return g < 0 || g <= SYNC_TOLERANCE_SEC
+    }
+
     fun artistScore(queryArtist: String, candidateArtist: String): Double {
         if (queryArtist.isBlank()) return 1.0
         if (candidateArtist.isBlank()) return 0.0
@@ -225,7 +325,7 @@ object LyricsMatcher {
         if (q.isEmpty() || c.isEmpty()) return 0.0
         if (q.any { it in c } || c.any { it in q }) return 1.0
         var best = 0.0
-        for (a in q) for (b in c) best = maxOf(best, similarity(a, b))
+        for (a in q) for (b in c) best = maxOf(best, textSim(a, b))
         return best
     }
 
@@ -243,25 +343,32 @@ object LyricsMatcher {
     fun score(q: LyricsQuery, c: Candidate): Double {
         if (!versionCompatible(q.title, c.title)) return -1.0
         if (c.instrumental && !versionTokens(q.title).contains("instrumental")) return -1.0
-        val title = similarity(baseTitle(q.title), baseTitle(c.title))
+        val title = textSim(baseTitle(q.title), baseTitle(c.title))
         val artist = artistScore(q.artist, c.artist)
         val album = if (q.album.isBlank() || c.album.isBlank()) 0.5 else similarity(baseTitle(q.album), baseTitle(c.album))
         val dur = durationScore(q.durationSec, c.durationSec)
         var s = 0.58 * title + 0.24 * artist + 0.08 * album + 0.10 * dur
         if (c.synced.isNotBlank()) s += 0.02
+        val gap = durationGap(q.durationSec, c.durationSec)
+        if (c.synced.isNotBlank() && gap > SYNC_TOLERANCE_SEC) s -= 0.20      // time stamps of another recording: only worth using as plain text
+        else if (gap in 0..2) s += 0.05                                       // same recording: prefer it over a similarly named one
         return s
     }
 
-    /** Best candidate that really is this track, or null. Requires a good title match and, when known, a plausible artist. */
+    /** Best candidate that really is this track, or null. Requires a good title match and, when known, a plausible artist. Across scripts the length has to agree too. */
     fun pick(q: LyricsQuery, candidates: List<Candidate>): Candidate? {
         var best: Candidate? = null
         var bestScore = 0.0
-        val minTitle = if (q.artist.isBlank()) 0.72 else 0.55
         for (c in candidates) {
-            if (similarity(baseTitle(q.title), baseTitle(c.title)) < minTitle) continue
-            if (q.artist.isNotBlank() && artistScore(q.artist, c.artist) < 0.30) continue
+            val gap = durationGap(q.durationSec, c.durationSec)
+            val cross = scriptsDiffer(q.title, c.title) || (q.artist.isNotBlank() && c.artist.isNotBlank() && scriptsDiffer(q.artist, c.artist))
+            val tSim = textSim(baseTitle(q.title), baseTitle(c.title))
+            val minTitle = if (cross) 0.5 else if (q.artist.isBlank()) 0.72 else 0.55
+            if (tSim < minTitle) continue
+            if (q.artist.isNotBlank() && artistScore(q.artist, c.artist) < 0.30 && !(cross && gap in 0..3)) continue
+            if (cross && tSim < 0.8 && gap !in 0..4) continue
             // a two-minute difference is not the same recording even when the title and artist match (extended/live edits)
-            if (q.durationSec > 0 && c.durationSec > 0 && Math.abs(q.durationSec - c.durationSec) > 120) continue
+            if (gap > 120) continue
             val s = score(q, c)
             if (s < 0.58) continue
             if (s > bestScore) { best = c; bestScore = s }

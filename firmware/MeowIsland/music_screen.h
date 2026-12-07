@@ -121,13 +121,14 @@ static int wrapLines(const char* s, const GFXfont* f, int maxW, char out[][64], 
   return n;
 }
 
-static void drawLyricZone(const MusicView& v) {
+static void drawLyricZone(const MusicView& v, uint32_t now) {
   if (!musicHasSession(v) || musicVideo(v)) return;      // video: no lyrics / captions at all
   const meow::Music2Data& m = v.d2;
   const bool hasText = m.lyricState == 2 || m.lyricState == 6;
 
-  if (hasText && lyrValid(m.lineIdx)) {                  // phone-rendered mask: any script, RTL included
-    lyrDraw();
+  const int slot = hasText ? lyrPick(m.lineIdx, now) : -1;
+  if (slot >= 0) {                                       // phone-rendered mask: any script, RTL included (briefly the previous line's right after a change)
+    lyrDrawSlot(slot);
     return;
   }
   if (hasText && m.cur[0]) {                             // ASCII fallback (old phone app / mask in flight)
@@ -218,14 +219,14 @@ static void drawMusicBand(const MusicView& v, uint32_t now) {
   gText(bx, MUS_Y + 88, a, &FreeSans9pt7b, C_TIME, 0);
   gText(bx + bw, MUS_Y + 88, b, &FreeSans9pt7b, C_TIME, 2);
 
-  drawLyricZone(v);
+  drawLyricZone(v, now);
 }
 
 // Everything that decides what the lyric zone / bottom bar looks like; when it changes band B is redrawn.
 static uint32_t musicLyricSig(const MusicView& v, uint32_t now) {
   uint32_t h = 2166136261u; auto mix = [&](uint32_t x) { h ^= x; h *= 16777619u; };
   mix(musicHasSession(v)); mix(musicVideo(v)); mix(v.d2.lyricState); mix(v.d2.lineIdx); mix(v.haveData2);
-  mix(lyrReady); mix(lyrRev); mix(lyrLine);
+  mix(lyrRev); mix((uint32_t)(lyrPick(v.d2.lineIdx, now) + 1));   // which mask (if any) is on show: also changes when the hold window ends
   if (musicVideo(v)) mix(musicPosSec(v, now));           // the bottom bar moves once a second without a full lyric transfer
   const char* parts[4] = {v.d2.prev, v.d2.cur, v.d2.next, v.d2.src};
   for (int i = 0; i < 4; i++) for (const char* s = parts[i]; *s; s++) mix((uint8_t)*s);
@@ -235,6 +236,7 @@ static uint32_t musicLyricSig(const MusicView& v, uint32_t now) {
 // Draws everything from scratch (screen switched to, or the track changed).
 static void musicEnter(const MusicView& v, uint32_t now) {
   G = &tft; Y0 = 0;
+  lyrSetWanted(v.d2.lineIdx, now);
   tft.fillScreen(C_BG);
   musUi.pill = musicPillId(v); musicDrawPill(v);
   musUi.icon = -1; musUi.artRevShown = artRev; musUi.artMode = musicArtMode(v, now);
@@ -248,6 +250,7 @@ static void musicTick(const MusicView& v, uint32_t now) {
   static uint32_t lastBand = 0;
   G = &tft; Y0 = 0;
   int pill = musicPillId(v);
+  lyrSetWanted(v.d2.lineIdx, now);
   const char* srcNow = v.haveData2 ? v.d2.src : "";
   static char lastSrc[16] = "";
   if (pill != musUi.pill || (pill == 1 && strcmp(lastSrc, srcNow) != 0)) { musUi.pill = pill; strncpy(lastSrc, srcNow, sizeof lastSrc - 1); lastSrc[sizeof lastSrc - 1] = 0; musicDrawPill(v); }

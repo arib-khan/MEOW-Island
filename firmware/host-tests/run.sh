@@ -22,6 +22,8 @@ $CXX -fsanitize=address,undefined -o $OUT/jpeg_test jpeg_test.cpp && $OUT/jpeg_t
 $CXX -fsanitize=address,undefined -o $OUT/image_test image_test.cpp && $OUT/image_test $OUT/jc
 CS=$OUT/cs; rm -rf "$CS"; mkdir -p "$CS"; for f in photo_store jpeg_dec crc32 image_rx protocol; do cp ../MeowIsland/$f.h "$CS/"; done; cp cs_stubs/gfx_common.h "$CS/"
 g++ -std=c++17 -fsanitize=address,undefined -w -I stubs -I "$CS" photo_store_test.cpp -o $OUT/photo_store_test && $OUT/photo_store_test
+L=$OUT/lyr; rm -rf $L; mkdir -p $L; cp ../MeowIsland/lyric_band.h ../MeowIsland/protocol.h $L/; cp lyr_stubs/gfx_common.h $L/
+g++ -std=c++17 -fsanitize=address,undefined -w -I stubs -I "$L" lyric_band_test.cpp -o $OUT/lyric_band_test && $OUT/lyric_band_test   # two-slot lyric masks
 python3 extract_music_art.py $OUT && g++ -std=c++17 -fsanitize=address,undefined -w -I stubs -I ../MeowIsland music_art_test.cpp -o $OUT/music_art_test && $OUT/music_art_test   # album-art swap / held-cover rule
 $CXX sketch_smoke2.cpp "$DEPS/gfxp/Adafruit_GFX.cpp" -o $OUT/sketch_smoke2 && $OUT/sketch_smoke2 $OUT
 $CXX sketch_smoke_link.cpp "$DEPS/gfxp/Adafruit_GFX.cpp" -o $OUT/sketch_smoke_link && $OUT/sketch_smoke_link

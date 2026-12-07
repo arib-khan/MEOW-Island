@@ -71,17 +71,14 @@ class DeviceModule(private val ctx: ReactApplicationContext) : ReactContextBaseJ
     /** Clears the list on the display only. Notifications on the phone are not touched. */
     @ReactMethod fun deviceNotifsClear(p: Promise) { DeviceExtras.NotifStore.clear(); DeviceLink.notifsChanged(); p.resolve(true) }
 
-    // ------------------------------------------------------------------ lyrics (Spotify) source
-    @ReactMethod fun deviceLyricsGet(p: Promise) { p.resolve(JSONObject().put("provider", DeviceExtras.lyricsProvider(ctx)).put("state", DeviceExtras.Lyrics.state).put("detail", DeviceExtras.Lyrics.detail).toString()) }
-    @ReactMethod fun deviceLyricsSetProvider(name: String, p: Promise) { DeviceExtras.setLyricsProvider(ctx, name); DeviceLink.requestSync(); p.resolve(DeviceExtras.lyricsProvider(ctx)) }
-
-    // ------------------------------------------------------------------ captions (Live Caption text for YouTube, Brave and other players)
-    @ReactMethod fun deviceCaptionsGet(p: Promise) {
-        p.resolve(JSONObject().put("enabled", DeviceExtras.captionsEnabled(ctx)).put("service", MeowCaptionService.enabledInSettings(ctx))
-            .put("liveCaption", DeviceExtras.liveCaptionSystemState(ctx)).put("lines", DeviceExtras.Captions.recent(System.currentTimeMillis()).size).toString())
+    // ------------------------------------------------------------------ lyrics (any music app): source, language, timing
+    @ReactMethod fun deviceLyricsGet(p: Promise) {
+        p.resolve(JSONObject().put("provider", DeviceExtras.lyricsProvider(ctx)).put("state", DeviceExtras.Lyrics.state).put("detail", DeviceExtras.Lyrics.detail)
+            .put("language", DeviceExtras.lyricsLanguage(ctx)).put("offsetMs", DeviceExtras.lyricsOffsetMs(ctx)).put("mode", DeviceExtras.Lyrics.mode).toString())
     }
-    @ReactMethod fun deviceCaptionsSetEnabled(on: Boolean, p: Promise) { DeviceExtras.setCaptionsEnabled(ctx, on); DeviceLink.requestSync(); p.resolve(on) }
-    @ReactMethod fun deviceCaptionsOpenAccessibility() { ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    @ReactMethod fun deviceLyricsSetProvider(name: String, p: Promise) { DeviceExtras.setLyricsProvider(ctx, name); DeviceLink.requestSync(); p.resolve(DeviceExtras.lyricsProvider(ctx)) }
+    @ReactMethod fun deviceLyricsSetLanguage(language: String, p: Promise) { DeviceExtras.setLyricsLanguage(ctx, language); DeviceLink.requestSync(); p.resolve(DeviceExtras.lyricsLanguage(ctx)) }
+    @ReactMethod fun deviceLyricsSetOffset(ms: Int, p: Promise) { DeviceExtras.setLyricsOffsetMs(ctx, ms); DeviceLink.requestSync(); p.resolve(DeviceExtras.lyricsOffsetMs(ctx)) }
 
     // ------------------------------------------------------------------ photo gallery (up to 24 photos, compressed and sent to the display)
     /** Opens Android's picker for one or more pictures. They are made upright, compressed to 240 x 320 JPEG and added to the gallery (this can take a few seconds

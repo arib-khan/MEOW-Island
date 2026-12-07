@@ -89,7 +89,7 @@ object DeviceLink {
     // Writes go out one packet at a time, in order, but as whole frames: a frame's packets are never interleaved with another frame's (the device
     // rebuilds frames from consecutive packets). Between frames, small state/lyric frames ("urgent") overtake image data ("bulk"), so a cover that is
     // being transferred can never delay the lyric line or the progress on the display.
-    private class WriteJob(val parts: ArrayDeque<ByteArray>, val bulk: Boolean)
+    private class WriteJob(val parts: ArrayDeque<ByteArray>, val noResp: Boolean)
     private val urgentJobs = ArrayDeque<WriteJob>()
     private val bulkJobs = ArrayDeque<WriteJob>()
     private var curJob: WriteJob? = null
@@ -110,6 +110,14 @@ object DeviceLink {
     private var lastScreenTime: DeviceExtras.ScreenTime? = null; private var lastScreenTimeKey = ""; private var lastScreenTimeAt = 0L
     private var lastNotifKey = ""
     private var lastMusic2Key = ""; private var lastMusic2At = 0L
+    // lyric masks (lines the TFT's ASCII fonts cannot draw): the display keeps the last two, so the phone tracks the last two it sent
+    private val sentMasks = ArrayDeque<String>()
+    private val maskPending = HashSet<String>()
+    private val maskFailed = HashSet<String>()
+    private var maskToken = 0; private var lastMaskLine = -1
+    private var maskTrack = ""; private var maskWaitKey = ""; private var maskWaitSince = 0L
+    private const val MASK_WAIT_MS = 700L                 // a line change waits at most this long for its mask, then the text path takes over
+    private val lyricRun = Runnable { if (ready) try { syncExtras(false) } catch (e: Exception) { } }
     // album art: the cover wanted for the current track, identified by a fingerprint of its pixels (see ArtCache)
     private var artWantKey = ""; private var artWantBytes: ByteArray? = null; private var artWantCrc = 0L
     private var artRequested = ""; private var artFailedKey = ""; private var artSentCrc = 0L
@@ -459,7 +467,7 @@ object DeviceLink {
         h.removeCallbacks(tickRun); h.removeCallbacks(reconnectRun)
         connectGen++; stepGen++; connectPending = false; verifying = false
         try { ImageTransfers.onDisconnected() } catch (e: Exception) { }
-        ready = false; writing = false; urgentJobs.clear(); bulkJobs.clear(); curJob = null; h.removeCallbacks(unboostRun); linkBoosted = false; rx = null; statusChr = null
+        ready = false; writing = false; urgentJobs.clear(); bulkJobs.clear(); curJob = null; h.removeCallbacks(unboostRun); h.removeCallbacks(lyricRun); linkBoosted = false; rx = null; statusChr = null
         val g = gatt
         gatt = null
         if (g != null) {
@@ -630,6 +638,7 @@ object DeviceLink {
         prefs().edit().putBoolean("paired", true).apply()
         lastStepsKey = ""; lastMusicKey = ""; lastTimeAt = 0
         lastScreenTime = null; lastScreenTimeKey = ""; lastNotifKey = ""; lastMusic2Key = ""
+        sentMasks.clear(); maskPending.clear(); maskFailed.clear(); lastMaskLine = -1; maskTrack = ""; maskWaitKey = ""
         artWantKey = ""; artWantBytes = null; artWantCrc = 0L; artRequested = ""; artFailedKey = ""; artSentCrc = 0L; trackKey = ""
         Gallery.onConnected()
         setState(S_CONNECTED)
@@ -651,26 +660,28 @@ object DeviceLink {
     fun send(frame: ByteArray) = enqueue(frame, false)
     /** Queues image data (gallery photos, album art): same order guarantees, but state and lyric frames go first, and the link is switched to its fast mode meanwhile. */
     fun sendBulk(frame: ByteArray) = enqueue(frame, true)
-    private fun enqueue(frame: ByteArray, bulk: Boolean) {
+    /** A lyric mask frame: ahead of image data, written without a per-packet response (a mask is 12 frames; with responses it would take half a second). */
+    private fun sendLyricFrame(frame: ByteArray) { enqueue(frame, false, true); boostLink(12_000L) }
+    private fun enqueue(frame: ByteArray, bulk: Boolean, noResp: Boolean = bulk) {
         if (!ready) return
         val parts = ArrayDeque<ByteArray>()
         for (c in DeviceProtocol.chunks(frame, mtu - 3)) parts.addLast(c)
         if (parts.isEmpty()) return
-        (if (bulk) bulkJobs else urgentJobs).addLast(WriteJob(parts, bulk))
+        (if (bulk) bulkJobs else urgentJobs).addLast(WriteJob(parts, noResp))
         if (bulk) boostLink()
         pump()
     }
     /** For frequently refreshed state: skipped when earlier writes are still waiting (the next tick sends the newest data). */
-    private fun sendState(frame: ByteArray): Boolean { if (urgentJobs.size <= 12) { send(frame); return true }; return false }
+    private fun sendState(frame: ByteArray): Boolean { if (urgentJobs.size <= 40) { send(frame); return true }; return false }
     fun isReady() = ready
     fun lastStatus(): DeviceProtocol.Status? = status
 
     /** Android's default connection interval (30-50 ms) caps a transfer at a few KB/s; the fast mode (about 11-15 ms) is used only while image data is moving, then dropped again to save power. */
     @SuppressLint("MissingPermission")
-    private fun boostLink() {
+    private fun boostLink(holdMs: Long = 4000L) {
         h.removeCallbacks(unboostRun)
         if (!linkBoosted) linkBoosted = try { gatt?.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH) == true } catch (e: Exception) { false }
-        h.postDelayed(unboostRun, 4000L)
+        h.postDelayed(unboostRun, holdMs)
     }
 
     @SuppressLint("MissingPermission")
@@ -686,7 +697,7 @@ object DeviceLink {
         val data = job.parts.removeFirst()
         // image data without a per-packet response when the device allows it (several packets per connection event); the transfer itself is
         // acknowledged by the device's status updates, never by write responses
-        val noResp = job.bulk && (c.properties and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE) != 0
+        val noResp = job.noResp && (c.properties and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE) != 0
         val type = if (noResp) BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE else BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
         writing = true
         val ok = try {
@@ -796,11 +807,13 @@ object DeviceLink {
         val pos = MusicProgress.now((snap["position"] as? Double)?.toLong() ?: 0L, (snap["posAt"] as? Double)?.toLong() ?: 0L, playing, now, durMs)
         val src = if (active) DeviceExtras.sourceLabel(ctx, pkg) else ""
 
-        // lyrics: only for Spotify and only from the provider the user switched on; everything else says "Captions unavailable" on the display
-        DeviceExtras.Lyrics.update(ctx, active && DeviceExtras.isSpotify(pkg), title, artist, (durMs / 1000L).toInt())
-        val spotify = active && DeviceExtras.isSpotify(pkg)
-        // Spotify: lyrics from the opted-in provider. Anything else playing: Live Caption text when the user enabled it (otherwise the display says captions are off).
-        val lyState = if (spotify) DeviceExtras.Lyrics.state else if (active) DeviceExtras.captionState(ctx, now) else DeviceProtocol.LY_NA
+        val album = (snap["album"] as? String) ?: ""
+        val trackNow = if (active) "$pkg|${(snap["trackId"] as? String) ?: ""}|$title|$artist|$album" else ""
+        val isVideo = active && Provider.isVideo(pkg)
+
+        // lyrics: every music app (Spotify, Amazon Music, JioSaavn, ...), never video apps, and only from the provider the user switched on
+        DeviceExtras.Lyrics.update(ctx, active && !isVideo, title, artist, album, (durMs / 1000L).toInt())
+        val lyState = if (active && !isVideo) DeviceExtras.Lyrics.state else DeviceProtocol.LY_NA
 
         // album art. One transfer per cover, and only for the track that is playing now:
         //  * the cover is identified by a fingerprint of its pixels; the same cover (an album) is encoded once and never sent twice
@@ -808,12 +821,10 @@ object DeviceLink {
         //  * a cover that is identical to the previous track's but belongs to another album is not trusted for a moment: some players change the title
         //    before they change the picture, and the old picture must not be claimed for the new song
         //  * "pending" tells the display a cover is on its way, so it keeps the previous one instead of flashing a placeholder
-        val album = (snap["album"] as? String) ?: ""
         val albumKey = if (album.isNotEmpty()) album else artist
         val artSrc: Bitmap? = if (active) MediaListener.artSmall else null
         if (artSrc !== fpFor) { fpFor = artSrc; fpVal = if (artSrc != null) ArtCache.fingerprint(artSrc) else 0 }     // hashed once per new bitmap
         val fp = if (artSrc != null) fpVal else 0
-        val trackNow = if (active) "$pkg|${(snap["trackId"] as? String) ?: ""}|$title|$artist|$album" else ""
         if (trackNow != trackKey) {
             prevFp = lastFp; prevAlbumKey = lastAlbumKey            // what the previous track looked like
             trackKey = trackNow; trackChangedAt = now
@@ -858,18 +869,68 @@ object DeviceLink {
         val hasArt = onDevice
         val artPending = active && !hasArt && artFailedKey != artWantKey && (artWantKey.isNotEmpty() || held || now - trackChangedAt < ART_GRACE_MS)
 
+        // ---- the lyric line. The position is moved by the display lead and the user's correction, and the NEXT line is scheduled to the millisecond:
+        // before, a line could only change on the 1 s tick, so every line was up to a second late
         var idx = 0; var prev = ""; var cur = ""; var next = ""
+        var untilNext = -1L
         if (lyState == DeviceProtocol.LY_AVAILABLE) {
-            if (spotify) { val c = DeviceExtras.Lyrics.current(pos); idx = (c.idx + 1).coerceIn(0, 65535); prev = c.prev; cur = c.cur; next = c.next }
-            else {                                           // the newest caption line is the current one; long sentences show their last words
-                val cl = DeviceExtras.Captions.recent(now)
-                if (cl.isNotEmpty()) { cur = CaptionBuffer.tail(cl[cl.size - 1], DeviceProtocol.M2_CUR); if (cl.size > 1) prev = CaptionBuffer.tail(cl[cl.size - 2], DeviceProtocol.M2_PREV); idx = cl.size }
+            val posL = DeviceExtras.Lyrics.leadPos(ctx, pos)
+            val c = DeviceExtras.Lyrics.current(posL)
+            idx = (c.idx + 1).coerceIn(0, 65535); prev = c.prev; cur = c.cur; next = c.next
+            if (playing) untilNext = DeviceExtras.Lyrics.msUntilNext(posL)
+        }
+        if (untilNext > 0L) { h.removeCallbacks(lyricRun); h.postDelayed(lyricRun, untilNext.coerceIn(20L, 60_000L)) } else h.removeCallbacks(lyricRun)
+
+        // ---- lines the TFT's own ASCII fonts cannot draw (Hindi, Urdu, Korean, ...) reach the display as a picture drawn by the phone. The mask of a line
+        // is sent BEFORE the update that makes it current, and the following line's mask is prepared while the current one is on screen, so a line change
+        // on the display is a plain swap (no blank band, no flicker)
+        if (trackNow != maskTrack) { maskTrack = trackNow; sentMasks.clear(); maskPending.clear(); maskFailed.clear(); lastMaskLine = -1; maskWaitKey = "" }
+        var maskOk = lyState == DeviceProtocol.LY_AVAILABLE && LyricScript.needsMask(prev, cur, next)
+        if (maskOk && !LyricBandRenderer.canRender(prev, cur, next)) { maskOk = false; DeviceExtras.Lyrics.reportUnrenderable(ctx) }   // no glyphs: transliteration / English instead of boxes
+        var maskBlocks = false
+        if (maskOk) {
+            val mk = maskKey(idx, prev, cur, next)
+            if (maskWaitKey != mk) { maskWaitKey = mk; maskWaitSince = now }
+            if (!sentMasks.contains(mk) && !maskFailed.contains(mk)) {
+                ensureMask(mk, idx, prev, cur, next)
+                maskBlocks = now - maskWaitSince < MASK_WAIT_MS
+            }
+            val n = DeviceExtras.Lyrics.window(idx)               // idx is the 1-based number of the current line, so this is the line after it
+            if (n.idx >= 0 && LyricScript.needsMask(n.prev, n.cur, n.next)) {
+                val nk = maskKey(n.idx + 1, n.prev, n.cur, n.next)
+                if (!sentMasks.contains(nk) && !maskFailed.contains(nk)) ensureMask(nk, n.idx + 1, n.prev, n.cur, n.next)
             }
         }
-        val key = "$src|$hasArt|$artPending|$lyState|$idx|$prev|$cur|$next"
-        if (force || key != lastMusic2Key || now - lastMusic2At > 30_000L) {
-            if (sendState(DeviceProtocol.music2(hasArt, spotify && lyState == DeviceProtocol.LY_AVAILABLE, lyState, idx, src, prev, cur, next, artPending))) { lastMusic2Key = key; lastMusic2At = now }
+        // text for the ASCII path (firmware without masks, or a mask still in flight): Latin letters only, transliterated where the original is not Latin
+        val tPrev = asciiFor(prev); val tCur = asciiFor(cur); val tNext = asciiFor(next)
+        val key = "$src|$hasArt|$artPending|$lyState|$idx|$tPrev|$tCur|$tNext|$isVideo"
+        if (!maskBlocks && (force || key != lastMusic2Key || now - lastMusic2At > 30_000L)) {
+            if (sendState(DeviceProtocol.music2(hasArt, lyState == DeviceProtocol.LY_AVAILABLE, lyState, idx, src, tPrev, tCur, tNext, artPending, isVideo))) { lastMusic2Key = key; lastMusic2At = now }
         }
+    }
+
+    private fun maskKey(line: Int, prev: String, cur: String, next: String): String = line.toString() + "\u0002" + LyricMasks.key(prev, cur, next)
+    private fun asciiFor(t: String): String = if (LyricScript.needsMask(t)) LyricsLatin.toAscii(t) else t
+
+    /** Renders the mask on the background thread and, when ready, queues it for the display (in order, ahead of image data). */
+    private fun ensureMask(mk: String, line: Int, prev: String, cur: String, next: String) {
+        if (maskPending.contains(mk) || sentMasks.contains(mk) || maskFailed.contains(mk)) return
+        maskPending.add(mk)
+        LyricMasks.request(prev, cur, next) { mask ->
+            h.post {
+                maskPending.remove(mk)
+                if (mask.size == DeviceProtocol.LYR_BYTES) { if (ready && mk != "") sendMask(mk, line, mask) } else maskFailed.add(mk)   // nothing drawable: do not wait for it
+                requestSync()
+            }
+        }
+    }
+
+    private fun sendMask(mk: String, line: Int, mask: ByteArray) {
+        if (lastMaskLine >= 0 && line != lastMaskLine && line != lastMaskLine + 1) sentMasks.clear()    // a seek: forget what the display may still hold
+        maskToken = if (maskToken >= 255) 1 else maskToken + 1
+        for (f in DeviceProtocol.lyricBurst(maskToken, line, mask)) sendLyricFrame(f)
+        while (sentMasks.size >= 2) sentMasks.removeFirst()                                            // the display keeps two masks
+        sentMasks.addLast(mk); lastMaskLine = line
     }
 
     // ------------------------------------------------------------------ commands from the app

@@ -107,6 +107,11 @@ class LrcLibProvider : LyricsProvider {
         urls.add(base + "search?track_name=" + enc(query.title) + "&artist_name=" + enc(query.artist))
         if (clean != query.title || artist != query.artist) urls.add(base + "search?track_name=" + enc(clean) + "&artist_name=" + enc(artist))
         urls.add(base + "search?q=" + enc("$clean $artist".trim()))
+        // Hindi/Urdu/other scripts: the database often lists the same song under its Latin spelling (and the other way round), so ask for that spelling too
+        if (LyricScript.needsMask(clean, artist)) {
+            val lt = LyricsLatin.toAscii(clean).trim(); val la = LyricsLatin.toAscii(artist).trim()
+            if (lt.isNotEmpty() && lt != clean) urls.add(base + "search?q=" + enc("$lt $la".trim()))
+        }
 
         var plain: LyricsResult? = null
         var reached = false
@@ -121,11 +126,15 @@ class LrcLibProvider : LyricsProvider {
                 reached = true
                 val list = try { candidates(r.body, u.contains("/search")) } catch (e: Exception) { emptyList() }
                 val c = LyricsMatcher.pick(query, list) ?: continue
-                val lines = Lrc.parse(c.synced)
+                // time stamps count only when they fit the recording that is playing (length within a few seconds); another master or a radio edit
+                // would put every line early or late
+                val usable = LyricsMatcher.syncedUsable(query, c)
+                val lines = if (usable) Lrc.parse(c.synced) else emptyList()
                 if (lines.size >= 2) return LyricsResult(DeviceProtocol.LY_AVAILABLE, synced = lines, detail = "found (${lines.size} lines)", provider = name)
-                val p = PlainLyrics.split(c.plain)
+                val text = if (c.plain.isNotBlank()) c.plain else c.synced.lines().joinToString("\n") { it.replace(Regex("\\[[^\\]]*]"), "").trim() }
+                val p = PlainLyrics.split(text)
                 if (p.isNotEmpty()) {
-                    detail = "plain lyrics only"
+                    detail = if (c.synced.isNotBlank() && !usable) "synced lyrics are for a different version of the song (length differs): plain text only" else "plain lyrics only"
                     if (plain == null) plain = LyricsResult(DeviceProtocol.LY_UNSYNCED, plain = p, detail = detail, provider = name)
                 } else {
                     detail = "found, but without lyrics text"
