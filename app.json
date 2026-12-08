@@ -5,7 +5,8 @@
     "icon": "./assets/icon.png",
     "backgroundColor": "#0E0B16",
     "android": {
-      "package": "com.smartisland.app",
+      "package": "tech.meowisland.app",
+      "versionCode": 1,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#16102A"

@@ -119,3 +119,19 @@ test('YouTube: video plays get metadata/progress but never lyrics', () => {
   assert.ok(/musicVideo/.test(screen) && /drawBottomProgress/.test(screen), 'the display has a video mode and a bottom progress bar');
   assert.ok(!/Live Caption|LY_CAPTION|lyricState == 7|lyricState == 8/.test(screen), 'no caption states remain on the music screen');
 });
+test('the app id comes from app.json, and release signing is added by the plugin so `expo prebuild --clean` cannot lose it', () => {
+  const fs = require('fs'), path = require('path'), Module = require('module');
+  const orig = Module._load;
+  Module._load = function (r, ...a) { return r === '@expo/config-plugins' ? new Proxy({}, { get: () => () => {} }) : orig.call(this, r, ...a); };
+  let plugin; try { plugin = require('../plugins/withIsland.js'); } finally { Module._load = orig; }
+  const tpl = "android {\n    signingConfigs {\n        debug {\n            storeFile file('debug.keystore')\n        }\n    }\n    buildTypes {\n        release {\n            signingConfig signingConfigs.debug\n        }\n    }\n}\n";
+  const out = plugin.patchGradleSigning(tpl);
+  assert.ok(/release \{\s+if \(project\.hasProperty\('MYAPP_UPLOAD_STORE_FILE'\)\)/.test(out) && /signingConfig project\.hasProperty\('MYAPP_UPLOAD_STORE_FILE'\) \? signingConfigs\.release : signingConfigs\.debug/.test(out), 'release signing uses the upload key when it is configured');
+  assert.strictEqual(plugin.patchGradleSigning(out), out, 'patching twice changes nothing');
+  assert.ok(!/Password\s+['"][^'"]*['"]/.test(out), 'no password is written into the project (only property names)');
+  const src = fs.readFileSync(path.join(__dirname, '..', 'plugins', 'withIsland.js'), 'utf8');
+  assert.ok(/config\.android\.package/.test(src) && /split\(OLD_PKG\)\.join\(PKG\)/.test(src), 'Kotlin sources follow android.package');
+  const app = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'app.json'), 'utf8'));
+  assert.strictEqual(app.expo.android.package, 'tech.meowisland.app');
+  assert.ok(Number.isInteger(app.expo.android.versionCode), 'versionCode is fixed in app.json (raise it for every Play upload)');
+});

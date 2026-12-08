@@ -1,8 +1,24 @@
 // Expo config plugin: manifest permissions/services + copies Kotlin sources + registers package.
-const { withAndroidManifest, withDangerousMod, withMainApplication, withAndroidStyles } = require('@expo/config-plugins');
+const { withAndroidManifest, withDangerousMod, withMainApplication, withAndroidStyles, withAppBuildGradle } = require('@expo/config-plugins');
 const fs = require('fs'), path = require('path');
-const PKG = 'com.smartisland.app';
+// The Kotlin files in plugins/kotlin are written with this package name. They are copied into the app's own package (android.package in app.json) with the
+// name rewritten, so the app id can change without touching 40 source files.
+const OLD_PKG = 'com.smartisland.app';
+
+// Release signing that survives `expo prebuild --clean` (which regenerates android/ and would drop hand-edited Gradle files). The upload key and its passwords
+// are NOT in the project: put MYAPP_UPLOAD_STORE_FILE (absolute path), MYAPP_UPLOAD_KEY_ALIAS, MYAPP_UPLOAD_STORE_PASSWORD and MYAPP_UPLOAD_KEY_PASSWORD in
+// your user-level Gradle file (%USERPROFILE%\.gradle\gradle.properties). Without them the release build is still debug-signed, as before (fine for testing, rejected by Google Play).
+function patchGradleSigning(g) {
+  if (g.includes('MYAPP_UPLOAD_STORE_FILE')) return g;
+  const releaseCfg = "project.hasProperty('MYAPP_UPLOAD_STORE_FILE') ? signingConfigs.release : signingConfigs.debug";
+  g = g.replace(/(release\s*\{[^{}]*?)signingConfig signingConfigs\.debug/, '$1signingConfig ' + releaseCfg);
+  g = g.replace(/signingConfigs\s*\{/, "signingConfigs {\n        release {\n            if (project.hasProperty('MYAPP_UPLOAD_STORE_FILE')) {\n                storeFile file(MYAPP_UPLOAD_STORE_FILE)\n                storePassword MYAPP_UPLOAD_STORE_PASSWORD\n                keyAlias MYAPP_UPLOAD_KEY_ALIAS\n                keyPassword MYAPP_UPLOAD_KEY_PASSWORD\n            }\n        }");
+  return g;
+}
+
 module.exports = (config) => {
+  const PKG = (config.android && config.android.package) || OLD_PKG;
+  config = withAppBuildGradle(config, (c) => { c.modResults.contents = patchGradleSigning(c.modResults.contents); return c; });
   config = withAndroidManifest(config, (c) => {
     const m = c.modResults.manifest;
     const perms = ['SYSTEM_ALERT_WINDOW','FOREGROUND_SERVICE','FOREGROUND_SERVICE_SPECIAL_USE','POST_NOTIFICATIONS','RECEIVE_BOOT_COMPLETED','SCHEDULE_EXACT_ALARM','PACKAGE_USAGE_STATS','ACTIVITY_RECOGNITION','FOREGROUND_SERVICE_HEALTH','INTERNET','ACCESS_NETWORK_STATE'];
@@ -90,7 +106,11 @@ module.exports = (config) => {
     const dest = path.join(c.modRequest.platformProjectRoot,'app/src/main/java',...PKG.split('.'));
     fs.mkdirSync(dest,{recursive:true});
     const src = path.join(c.modRequest.projectRoot,'plugins/kotlin');
-    fs.readdirSync(src).forEach(f => fs.copyFileSync(path.join(src,f), path.join(dest,f)));
+    fs.readdirSync(src).forEach(f => {
+      const from = path.join(src, f), to = path.join(dest, f);
+      if (f.endsWith('.kt')) fs.writeFileSync(to, fs.readFileSync(from, 'utf8').split(OLD_PKG).join(PKG));   // package line, imports and action names follow android.package
+      else fs.copyFileSync(from, to);
+    });
     return c;
   }]);
   return withMainApplication(config, (c) => {
@@ -105,3 +125,4 @@ module.exports = (config) => {
     c.modResults.contents = s; return c;
   });
 };
+module.exports.patchGradleSigning = patchGradleSigning;
