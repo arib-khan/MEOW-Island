@@ -1,53 +1,53 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Dancing Cat widget (redesign). The "play" layout holds the frame animators; the "idle" layout has none, so nothing animates when music is not playing. Same view ids in both. -->
+<!-- Music player widget. The "play" layout holds the equalizer frame animator; the "idle" layout has none, so nothing animates when music is not playing. Same view ids in both.
+     Left: title + equalizer, artist, three lyric lines (previous / current / next). Right: the record with the album cover and the tonearm. Bottom: progress, times and controls. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/meow_root" android:layout_width="match_parent" android:layout_height="match_parent"
     android:background="@drawable/meow_music_bg" android:orientation="vertical" android:gravity="center_vertical"
-    android:paddingStart="12dp" android:paddingEnd="12dp" android:paddingTop="8dp" android:paddingBottom="7dp">
+    android:paddingStart="14dp" android:paddingEnd="14dp" android:paddingTop="8dp" android:paddingBottom="6dp">
 
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
-        <FrameLayout android:layout_width="68dp" android:layout_height="68dp" android:padding="3dp" android:background="@drawable/meow_music_tile">
-            <ViewFlipper android:id="@+id/meow_cat_flip" android:layout_width="62dp" android:layout_height="62dp" android:flipInterval="170" android:autoStart="true">
-                <ImageView android:layout_width="62dp" android:layout_height="62dp" android:scaleType="fitCenter" android:src="@drawable/meow_dance_0"/>
-                <ImageView android:layout_width="62dp" android:layout_height="62dp" android:scaleType="fitCenter" android:src="@drawable/meow_dance_1"/>
-                <ImageView android:layout_width="62dp" android:layout_height="62dp" android:scaleType="fitCenter" android:src="@drawable/meow_dance_2"/>
-                <ImageView android:layout_width="62dp" android:layout_height="62dp" android:scaleType="fitCenter" android:src="@drawable/meow_dance_3"/>
-                <ImageView android:layout_width="62dp" android:layout_height="62dp" android:scaleType="fitCenter" android:src="@drawable/meow_dance_4"/>
-                <ImageView android:layout_width="62dp" android:layout_height="62dp" android:scaleType="fitCenter" android:src="@drawable/meow_dance_5"/>
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:paddingEnd="6dp">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+                <TextView android:id="@+id/meow_title" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:singleLine="true" android:ellipsize="end"
+                    android:fontFamily="sans-serif-medium" android:textSize="17sp" android:textStyle="bold" android:textColor="#FFFFFF" android:textDirection="firstStrong"/>
+            <ViewFlipper android:id="@+id/meow_bars_flip" android:layout_width="26dp" android:layout_height="22dp" android:flipInterval="150" android:autoStart="true">
+                <ImageView android:layout_width="26dp" android:layout_height="22dp" android:scaleType="fitCenter" android:src="@drawable/meow_bars_0"/>
+                <ImageView android:layout_width="26dp" android:layout_height="22dp" android:scaleType="fitCenter" android:src="@drawable/meow_bars_1"/>
+                <ImageView android:layout_width="26dp" android:layout_height="22dp" android:scaleType="fitCenter" android:src="@drawable/meow_bars_2"/>
+                <ImageView android:layout_width="26dp" android:layout_height="22dp" android:scaleType="fitCenter" android:src="@drawable/meow_bars_3"/>
+                <ImageView android:layout_width="26dp" android:layout_height="22dp" android:scaleType="fitCenter" android:src="@drawable/meow_bars_4"/>
+                <ImageView android:layout_width="26dp" android:layout_height="22dp" android:scaleType="fitCenter" android:src="@drawable/meow_bars_5"/>
             </ViewFlipper>
-        </FrameLayout>
-
-        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:paddingStart="12dp" android:paddingEnd="6dp">
-            <TextView android:id="@+id/meow_title" android:layout_width="match_parent" android:layout_height="wrap_content" android:singleLine="true" android:ellipsize="end"
-                android:fontFamily="sans-serif-medium" android:textSize="15sp" android:textStyle="bold" android:textColor="#FFFFFF"/>
+            </LinearLayout>
             <TextView android:id="@+id/meow_artist" android:layout_width="match_parent" android:layout_height="wrap_content" android:singleLine="true" android:ellipsize="end"
-                android:textSize="12sp" android:textColor="#9C96C8" android:layout_marginTop="1dp"/>
-            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:layout_marginTop="4dp">
-                <ImageView android:id="@+id/meow_prev" android:layout_width="32dp" android:layout_height="32dp" android:padding="9dp" android:background="@drawable/meow_btn_bg" android:src="@drawable/ic_meow_prev" android:contentDescription="Previous track"/>
-                <ImageView android:id="@+id/meow_play" android:layout_width="40dp" android:layout_height="40dp" android:padding="11dp" android:layout_marginStart="10dp" android:background="@drawable/meow_btn_play_bg" android:src="@drawable/ic_meow_pause" android:contentDescription="Play or pause"/>
-                <ImageView android:id="@+id/meow_next" android:layout_width="32dp" android:layout_height="32dp" android:padding="9dp" android:layout_marginStart="10dp" android:background="@drawable/meow_btn_bg" android:src="@drawable/ic_meow_next" android:contentDescription="Next track"/>
+                android:textSize="11sp" android:textColor="#9C8CF0" android:layout_marginTop="1dp" android:textDirection="firstStrong"/>
+            <LinearLayout android:id="@+id/meow_lyrics" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:layout_marginTop="5dp">
+                <TextView android:id="@+id/meow_ly_prev" android:layout_width="match_parent" android:layout_height="wrap_content" android:singleLine="true" android:ellipsize="end"
+                    android:gravity="center_horizontal" android:textSize="11sp" android:textColor="#7F76B8" android:textDirection="firstStrong"/>
+                <TextView android:id="@+id/meow_ly_cur" android:layout_width="match_parent" android:layout_height="wrap_content" android:singleLine="true" android:ellipsize="end"
+                    android:gravity="center_horizontal" android:fontFamily="sans-serif-medium" android:textSize="15sp" android:textStyle="bold" android:textColor="#FFFFFF" android:textDirection="firstStrong"/>
+                <TextView android:id="@+id/meow_ly_next" android:layout_width="match_parent" android:layout_height="wrap_content" android:singleLine="true" android:ellipsize="end"
+                    android:gravity="center_horizontal" android:textSize="11sp" android:textColor="#7F76B8" android:textDirection="firstStrong"/>
             </LinearLayout>
         </LinearLayout>
 
-        <LinearLayout android:layout_width="40dp" android:layout_height="68dp" android:orientation="vertical" android:gravity="center_horizontal">
-            <ImageView android:id="@+id/meow_art" android:layout_width="40dp" android:layout_height="40dp" android:scaleType="centerCrop" android:visibility="gone" android:contentDescription="Album art"/>
-            <FrameLayout android:layout_width="1dp" android:layout_height="0dp" android:layout_weight="1"/>
-            <ViewFlipper android:id="@+id/meow_eq_flip" android:layout_width="40dp" android:layout_height="16dp" android:flipInterval="150" android:autoStart="true">
-                <ImageView android:layout_width="40dp" android:layout_height="16dp" android:scaleType="fitCenter" android:src="@drawable/meow_eq_0"/>
-                <ImageView android:layout_width="40dp" android:layout_height="16dp" android:scaleType="fitCenter" android:src="@drawable/meow_eq_1"/>
-                <ImageView android:layout_width="40dp" android:layout_height="16dp" android:scaleType="fitCenter" android:src="@drawable/meow_eq_2"/>
-                <ImageView android:layout_width="40dp" android:layout_height="16dp" android:scaleType="fitCenter" android:src="@drawable/meow_eq_3"/>
-                <ImageView android:layout_width="40dp" android:layout_height="16dp" android:scaleType="fitCenter" android:src="@drawable/meow_eq_4"/>
-                <ImageView android:layout_width="40dp" android:layout_height="16dp" android:scaleType="fitCenter" android:src="@drawable/meow_eq_5"/>
-            </ViewFlipper>
-        </LinearLayout>
+        <FrameLayout android:layout_width="84dp" android:layout_height="84dp">
+            <ImageView android:layout_width="84dp" android:layout_height="84dp" android:scaleType="fitCenter" android:src="@drawable/meow_vinyl"/>
+            <ImageView android:id="@+id/meow_art" android:layout_width="51dp" android:layout_height="51dp" android:layout_gravity="center" android:scaleType="centerCrop" android:visibility="gone" android:contentDescription="Album art"/>
+            <ImageView android:id="@+id/meow_arm" android:layout_width="84dp" android:layout_height="84dp" android:scaleType="fitCenter" android:src="@drawable/meow_tonearm_play"/>
+        </FrameLayout>
     </LinearLayout>
 
-    <LinearLayout android:id="@+id/meow_bar_block" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:layout_marginTop="4dp">
-        <ImageView android:id="@+id/meow_bar" android:layout_width="match_parent" android:layout_height="14dp" android:scaleType="fitXY" android:contentDescription="Progress"/>
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
-            <TextView android:id="@+id/meow_elapsed" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="start" android:singleLine="true" android:textSize="11sp" android:textColor="#B9B3DA" android:text="0:00"/>
-            <TextView android:id="@+id/meow_total" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="end" android:singleLine="true" android:textSize="11sp" android:textColor="#B9B3DA" android:text="0:00"/>
+    <ImageView android:id="@+id/meow_bar" android:layout_width="match_parent" android:layout_height="14dp" android:scaleType="fitXY" android:visibility="gone" android:contentDescription="Progress"/>
+
+    <FrameLayout android:layout_width="match_parent" android:layout_height="32dp">
+        <TextView android:id="@+id/meow_elapsed" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="start|center_vertical" android:singleLine="true" android:textSize="11sp" android:textColor="#B3A9F2" android:text="0:00"/>
+        <TextView android:id="@+id/meow_total" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="end|center_vertical" android:singleLine="true" android:textSize="11sp" android:textColor="#B3A9F2" android:text="0:00"/>
+        <LinearLayout android:layout_width="wrap_content" android:layout_height="match_parent" android:layout_gravity="center" android:orientation="horizontal" android:gravity="center_vertical">
+            <ImageView android:id="@+id/meow_prev" android:layout_width="28dp" android:layout_height="28dp" android:padding="7dp" android:background="@drawable/meow_btn_bg" android:src="@drawable/ic_meow_prev" android:contentDescription="Previous track"/>
+            <ImageView android:id="@+id/meow_play" android:layout_width="34dp" android:layout_height="34dp" android:padding="9dp" android:layout_marginStart="14dp" android:background="@drawable/meow_btn_play_bg" android:src="@drawable/ic_meow_pause" android:contentDescription="Play or pause"/>
+            <ImageView android:id="@+id/meow_next" android:layout_width="28dp" android:layout_height="28dp" android:padding="7dp" android:layout_marginStart="14dp" android:background="@drawable/meow_btn_bg" android:src="@drawable/ic_meow_next" android:contentDescription="Next track"/>
         </LinearLayout>
-    </LinearLayout>
+    </FrameLayout>
 </LinearLayout>

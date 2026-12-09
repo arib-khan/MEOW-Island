@@ -49,6 +49,16 @@ object Lrc {
         return if (i < lines.size) (lines[i].ms - posMs).coerceAtLeast(1L) else -1L
     }
 
+    /** How far into the current line the song is, 0..1, for the highlight that sweeps across it. A line is counted as sung within [maxSpanMs] at most (the gap to the next line often holds an instrumental). */
+    fun lineFraction(lines: List<Line>, posMs: Long, maxSpanMs: Long = 6000L): Float {
+        val i = indexAt(lines, posMs)
+        if (i < 0) return 0f
+        val start = lines[i].ms
+        val gap = if (i + 1 < lines.size) lines[i + 1].ms - start else maxSpanMs
+        val span = minOf(gap, maxSpanMs).coerceAtLeast(1L)
+        return ((posMs - start).toFloat() / span).coerceIn(0f, 1f)
+    }
+
     /** Non-blank text of a neighbouring line (instrumental gaps are skipped), or "". */
     fun neighbour(lines: List<Line>, idx: Int, dir: Int): String {
         var i = idx + dir

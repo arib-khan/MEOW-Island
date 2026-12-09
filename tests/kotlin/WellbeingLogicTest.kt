@@ -164,5 +164,11 @@ fun main() {
     check(MusicProgress.now(317_000, 0, true, 999_999, 318_000) == 317_000L && MusicProgress.now(317_000, 1, true, 99_999_999, 318_000) == 318_000L, "never past the end")
     check(Math.abs(MusicProgress.fraction(102_000, 318_000) - 0.3208f) < 0.001f && MusicProgress.fraction(5, 0) == 0f && MusicProgress.fraction(9, 3) == 1f, "fraction")
     check(MusicProgress.hasProgress(true, 0, 1000) && !MusicProgress.hasProgress(true, -1, 1000) && !MusicProgress.hasProgress(true, 5, 0) && !MusicProgress.hasProgress(false, 5, 1000), "bar hidden for live streams / no session")
+    // ---------- music player widget: lyric highlight + status ----------
+    check(MusicWidgetLogic.sungChars("Dil yeh tera naam le", 0f) == 0 && MusicWidgetLogic.sungChars("", 0.9f) == 0, "highlight: nothing sung at the start of a line, nothing for an empty line")
+    check(MusicWidgetLogic.sungChars("Dil yeh tera naam le", 0.4f) == "Dil yeh".length, "highlight: 40% of five words = the first two words (as in the design)")
+    check(MusicWidgetLogic.sungChars("Dil yeh tera naam le", 1f) == "Dil yeh tera naam le".length && MusicWidgetLogic.sungChars("Dil yeh", 5f) == 7, "highlight: a finished line is fully highlighted, never past the end")
+    check(MusicWidgetLogic.sungChars("  \u0924\u0941\u092E \u0939\u0940 \u0939\u094B  ", 0.34f) == "  \u0924\u0941\u092E".length, "highlight: works word by word for Devanagari too, ignoring spaces")
+    check(MusicWidgetLogic.lyricStatus(DeviceProtocol.LY_PROVIDER_OFF) == "Lyrics are off" && MusicWidgetLogic.lyricStatus(DeviceProtocol.LY_AVAILABLE) == "" && MusicWidgetLogic.lyricStatus(DeviceProtocol.LY_UNAVAILABLE).isNotEmpty(), "lyric area says why there are no lyrics")
     println("Kotlin logic tests: $passed checks passed")
 }

@@ -99,7 +99,7 @@ class IslandModule(private val ctx: ReactApplicationContext) : ReactContextBaseJ
         Cfg.write(ctx, json)
         IslandService.inst?.applyConfig()
         MediaListener.inst?.refresh()
-        MeowMusic.refresh(ctx, true)          // Dancing Cat Mode on/off takes effect immediately
+        MeowMusic.refresh(ctx, true)          // Animated music widget on/off takes effect immediately
     }
     @ReactMethod fun postActivity(id: String, priority: Int, title: String, sub: String, ttlMs: Double) {
         IslandBus.post(Act(id, priority, title, sub, expireAt = if (ttlMs > 0) System.currentTimeMillis() + ttlMs.toLong() else 0L, expand = true, pulse = System.currentTimeMillis()))

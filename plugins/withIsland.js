@@ -63,7 +63,7 @@ module.exports = (config) => {
     app.receiver.push(widget('MeowRoundClockWidget', 'Meow Round Clock', 'meow_widget_round_info'));
     app.receiver.push(widget('MeowHeatWidget', 'Meow Step Heatmap', 'meow_widget_heat_info'));
     app.receiver.push(widget('MeowStepCardWidget', 'Meow Step Goals', 'meow_widget_stepcard_info'));
-    app.receiver.push(widget('MeowMusicWidget', 'Meow Dancing Cat', 'meow_widget_music_info'));
+    app.receiver.push(widget('MeowMusicWidget', 'Meow Music Player', 'meow_widget_music_info'));
     app.receiver.push({ $: { 'android:name': '.MeowMusicActionReceiver', 'android:exported': 'false' } });
     app.receiver.push({ $: { 'android:name': '.WaterReceiver', 'android:exported': 'false' } });
     app.receiver.push({ $: { 'android:name': '.HealthReceiver', 'android:exported': 'false' } });

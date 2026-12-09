@@ -11,7 +11,7 @@ const WIDGETS: { kind: Kind; icon: IconName; title: string; desc: string }[] = [
   { kind: 'round', icon: 'clock', title: 'Round clock', desc: 'Round face with the cat' },
   { kind: 'heat', icon: 'grid', title: 'Step heatmap', desc: 'Your goal history on the home screen' },
   { kind: 'card', icon: 'steps', title: 'Step goals card', desc: 'Day grid, today’s ring and progress' },
-  { kind: 'music', icon: 'music', title: 'Dancing cat music', desc: 'Track and a remote, with a dancing cat' },
+  { kind: 'music', icon: 'music', title: 'Music player', desc: 'Record, live lyrics, progress and a remote' },
 ];
 
 export default function WidgetsSettings() {

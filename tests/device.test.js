@@ -135,3 +135,26 @@ test('the app id comes from app.json, and release signing is added by the plugin
   assert.strictEqual(app.expo.android.package, 'tech.meowisland.app');
   assert.ok(Number.isInteger(app.expo.android.versionCode), 'versionCode is fixed in app.json (raise it for every Play upload)');
 });
+test('music player widget: both layouts carry every view the code drives, and the cat frames are gone from the layouts', () => {
+  const fs = require('fs'), path = require('path');
+  const res = path.join(__dirname, '..', 'plugins', 'widgets', 'res');
+  const play = fs.readFileSync(path.join(res, 'layout', 'meow_widget_music_play.xml'), 'utf8');
+  const idle = fs.readFileSync(path.join(res, 'layout', 'meow_widget_music_idle.xml'), 'utf8');
+  const kt = fs.readFileSync(path.join(__dirname, '..', 'plugins', 'kotlin', 'MeowMusicWidget.kt'), 'utf8');
+  const used = [...new Set([...kt.matchAll(/rid\(\w+, "id", "(meow_\w+)"\)/g)].map((m) => m[1]))];
+  assert.ok(used.length >= 12, 'the widget code drives a set of views');
+  for (const id of used) {
+    assert.ok(play.includes('@+id/' + id), 'play layout has ' + id);
+    assert.ok(idle.includes('@+id/' + id), 'idle layout has ' + id);
+  }
+  assert.ok(/ViewFlipper/.test(play) && !/ViewFlipper/.test(idle), 'only the play layout animates');
+  assert.ok(!/meow_dance|meow_cat_flip|meow_eq_/.test(play + idle), 'no cat frames in the widget');
+  for (const d of ['meow_vinyl', 'meow_tonearm_play', 'meow_tonearm_rest', 'meow_bars_0', 'meow_bars_5', 'meow_bars_idle', 'meow_preview_music']) {
+    assert.ok(fs.existsSync(path.join(res, 'drawable-nodpi', d + '.png')), d + '.png exists');
+  }
+  for (const d of play.matchAll(/@drawable\/(\w+)/g)) {
+    const n = d[1];
+    assert.ok(fs.existsSync(path.join(res, 'drawable', n + '.xml')) || fs.existsSync(path.join(res, 'drawable-nodpi', n + '.png')), 'drawable ' + n + ' exists');
+  }
+  assert.ok(/textDirection="firstStrong"/.test(play), 'lyric lines follow the direction of their own script (Urdu is right-to-left)');
+});

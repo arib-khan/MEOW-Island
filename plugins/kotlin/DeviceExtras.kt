@@ -194,6 +194,7 @@ object DeviceExtras {
         fun hasBand(): Boolean = state == DeviceProtocol.LY_AVAILABLE || state == DeviceProtocol.LY_UNSYNCED
 
         fun update(ctx: Context, eligible: Boolean, title: String, artist: String, album: String, durationSec: Int) {
+            appContext = ctx.applicationContext
             if (!eligible || title.isBlank()) { reset(); return }
             if (lyricsProvider(ctx) != "online") {
                 key = ""; state = DeviceProtocol.LY_PROVIDER_OFF; detail = ""; providerName = ""; mode = "original"
@@ -214,6 +215,7 @@ object DeviceExtras {
                     apply(ctx, r)
                     if (r.state == DeviceProtocol.LY_OFFLINE) offlineAt = System.currentTimeMillis() else synchronized(cache) { cache[k] = r }
                     DeviceLink.requestSync()
+                    try { MeowMusic.refresh(ctx, true) } catch (e: Exception) { }   // the home-screen player shows the lyrics too
                 }
             }
         }
@@ -262,6 +264,7 @@ object DeviceExtras {
             if (lyricsLanguage(ctx) != "english") startTranslation(k, o)
         }
 
+        @Volatile private var appContext: Context? = null
         private fun startTranslation(k: String, o: List<Lrc.Line>) {
             if (xlateKey == k) return
             xlateKey = k
@@ -280,6 +283,7 @@ object DeviceExtras {
                         detail = "English translation unavailable: " + res.reason
                     }
                     DeviceLink.requestSync()
+                    try { appContext?.let { MeowMusic.refresh(it, true) } } catch (e: Exception) { }
                 }
             }
         }
@@ -301,6 +305,9 @@ object DeviceExtras {
 
         /** Milliseconds until the line after the current one is due at [posMs], or -1. */
         fun msUntilNext(posMs: Long): Long = Lrc.msUntilNext(syncedLines, posMs)
+
+        /** 0..1: how far into the current line [posMs] is (for the music widget's highlight). */
+        fun lineFraction(posMs: Long): Float = Lrc.lineFraction(syncedLines, posMs)
 
         /**
          * A moving three-line window over plain lyrics. The lines have no timestamps, so this is reading pagination (one line every

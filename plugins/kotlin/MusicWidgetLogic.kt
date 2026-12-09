@@ -1,6 +1,6 @@
 package com.smartisland.app
 
-/** Pure (Android-free) decisions for the Dancing Cat music widget, so they can be unit-tested on the JVM. */
+/** Pure (Android-free) decisions for the music player widget, so they can be unit-tested on the JVM. */
 enum class MusicMode { PLAYING, PAUSED, IDLE, NO_ACCESS }
 
 class MusicView(val mode: MusicMode, val title: String, val artist: String, val animate: Boolean, val showArt: Boolean, val sig: String)
@@ -13,10 +13,39 @@ object MusicWidgetLogic {
         else -> MusicMode.PAUSED
     }
 
+    /** One short line for the lyric area when there are no synchronised lyrics to show (so the widget says why instead of staying blank). */
+    fun lyricStatus(state: Int): String = when (state) {
+        DeviceProtocol.LY_PROVIDER_OFF -> "Lyrics are off"
+        DeviceProtocol.LY_LOADING -> "Looking for lyrics\u2026"
+        DeviceProtocol.LY_UNAVAILABLE -> "No lyrics found"
+        DeviceProtocol.LY_UNSYNCED -> "These lyrics have no timing"
+        DeviceProtocol.LY_OFFLINE -> "Offline: lyrics unavailable"
+        else -> ""
+    }
+
+    /**
+     * How many leading characters of [text] count as already sung when the song is [fraction] (0..1) through the line. Only whole words, so the
+     * highlight moves word by word and works for any script (Devanagari, Urdu, ...): words are separated by spaces.
+     */
+    fun sungChars(text: String, fraction: Float): Int {
+        if (text.isBlank() || fraction <= 0f) return 0
+        val ends = ArrayList<Int>()
+        var i = 0
+        while (i < text.length) {
+            while (i < text.length && text[i].isWhitespace()) i++
+            if (i >= text.length) break
+            while (i < text.length && !text[i].isWhitespace()) i++
+            ends.add(i)
+        }
+        if (ends.isEmpty()) return 0
+        val k = Math.floor(fraction.coerceIn(0f, 1f).toDouble() * ends.size).toInt().coerceIn(0, ends.size)
+        return if (k == 0) 0 else ends[k - 1]
+    }
+
     private fun clean(s: String?): String? = s?.trim()?.takeIf { it.isNotEmpty() }
 
     /**
-     * The cat dances ONLY while a media session is actively playing and Dancing Cat Mode is on. Missing metadata gets a plain
+     * The equalizer animates ONLY while a media session is actively playing and the animation setting is on. Missing metadata gets a plain
      * fallback instead of blank text. [artKey] identifies the artwork so a changed cover redraws the widget.
      */
     fun view(hasAccess: Boolean, active: Boolean, playing: Boolean, title: String?, artist: String?, hasArt: Boolean, dancingOn: Boolean, artKey: Int = 0): MusicView {

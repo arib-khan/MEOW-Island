@@ -25,7 +25,7 @@ scrape its UI or capture audio.
 | previous / next | `ACTION_SKIP_TO_PREVIOUS` / `ACTION_SKIP_TO_NEXT` | the island/widget controls use these |
 | artwork | `METADATA_KEY_ALBUM_ART`, `ART`, `DISPLAY_ICON` | never fetched from a website |
 
-The island card, the Dancing Cat home-screen widget and the ESP32 link all consume this one model. There is no per-app code path, no
+The island card, the music player home-screen widget and the ESP32 link all consume this one model. There is no per-app code path, no
 duplicate listener and no second service. A player that exposes only a title still works; fields it does not publish stay empty.
 
 *Video* apps are recognised by package (`Provider.isVideo`): YouTube, YouTube Music, Netflix, Prime Video, Disney+, etc. They are

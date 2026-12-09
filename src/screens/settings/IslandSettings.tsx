@@ -24,7 +24,7 @@ export default function IslandSettings() {
         <T.Title>Behaviour</T.Title>
         <FeatureToggle icon="film" label="Hide island during full-screen video" hint="Best effort. Needs Usage Access; works when a playing video app is in landscape or (YouTube-type apps) hides the system bars." value={cfg.hideFullscreen} onChange={(v) => update({ hideFullscreen: v })} />
         <FeatureToggle icon="music" label="Music on island" hint="Real media session: title, artist, artwork and working controls." value={cfg.musicEnabled} onChange={(v) => update({ musicEnabled: v })} />
-        <FeatureToggle icon="cat" label="Dancing Cat Mode" hint="The cat on the Dancing Cat music widget dances only while music is actually playing. Off: it stays still, and the widget still shows the track and works as a remote." value={cfg.dancingCat} onChange={(v) => update({ dancingCat: v })} />
+        <FeatureToggle icon="cat" label="Animated music widget" hint="The equalizer on the music player widget moves only while music is actually playing. Off: it stays still, and the widget still shows the track, the lyrics and works as a remote." value={cfg.dancingCat} onChange={(v) => update({ dancingCat: v })} />
       </GlassCard>
     </SettingsPage>
   );

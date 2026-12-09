@@ -16,6 +16,9 @@ import android.graphics.Shader
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
 import android.media.AudioManager
 import android.util.Base64
 import android.view.KeyEvent
@@ -23,7 +26,7 @@ import android.view.View
 import android.widget.RemoteViews
 import androidx.core.app.NotificationManagerCompat
 
-/** Dancing Cat music widget. All state comes from the existing MediaListener (media sessions); this adds no service and no audio access. */
+/** Music player widget (title, equalizer, live lyrics, record with the album cover, progress and controls). All state comes from the existing MediaListener (media sessions); this adds no service and no audio access. */
 class MeowMusicWidget : AppWidgetProvider() {
     override fun onUpdate(ctx: Context, m: AppWidgetManager, ids: IntArray) {
         val st = MeowMusic.state(ctx.applicationContext)
@@ -56,7 +59,9 @@ object MeowMusic {
     private val h = Handler(Looper.getMainLooper())
     @Volatile private var appCtx: Context? = null
     private const val TICK_MS = 5000L
+    private const val LYRIC_TICK_MS = 1000L
     private val tickRun = Runnable { tick() }
+    private val lyricRun = Runnable { lyricTick() }
 
     private fun hasAccess(ctx: Context) = try { NotificationManagerCompat.getEnabledListenerPackages(ctx).contains(ctx.packageName) } catch (e: Exception) { false }
 
@@ -68,6 +73,11 @@ object MeowMusic {
         val dancing = Cfg.read(ctx).optBoolean("dancingCat", true)
         val v = MusicWidgetLogic.view(hasAccess(ctx), active, playing, s["title"] as? String, s["artist"] as? String, art != null, dancing, art?.hashCode() ?: 0)
         fun num(k: String, d: Long) = (s[k] as? Double)?.toLong() ?: d
+        // the player shows live lyrics: the same lookup the ESP32 uses (cached per song, only when the user switched lyrics on, never for video apps)
+        try {
+            DeviceExtras.Lyrics.update(ctx, active && !Provider.isVideo((s["app"] as? String) ?: ""), (s["title"] as? String) ?: "", (s["artist"] as? String) ?: "",
+                (s["album"] as? String) ?: "", (num("duration", 0L) / 1000L).toInt())
+        } catch (e: Exception) { }
         return MusicState(v, playing, s["canPrev"] == true, s["canNext"] == true, art, num("position", -1L), num("duration", 0L), num("posAt", 0L))
     }
 
@@ -85,8 +95,8 @@ object MeowMusic {
     /** Two layouts on purpose: the "play" layout holds the frame animators, the "idle" layout has none, so nothing animates or wakes when music is not playing. */
     private fun layoutName(vw: MusicView) = if (vw.animate) "meow_widget_music_play" else "meow_widget_music_idle"
 
-    /** Usable bar width: the widget's width minus its 12 dp side padding. */
-    fun barWidthDp(m: AppWidgetManager, id: Int): Int = try { (m.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 300) - 24).coerceIn(120, 900) } catch (e: Exception) { 276 }
+    /** Usable bar width: the widget's width minus its 14 dp side padding. */
+    fun barWidthDp(m: AppWidgetManager, id: Int): Int = try { (m.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 300) - 28).coerceIn(120, 900) } catch (e: Exception) { 276 }
 
     private fun hasSession(vw: MusicView) = vw.mode == MusicMode.PLAYING || vw.mode == MusicMode.PAUSED
 
@@ -98,6 +108,34 @@ object MeowMusic {
         v.setTextViewText(rid(ctx, "id", "meow_elapsed"), MusicProgress.fmt(now))
         v.setTextViewText(rid(ctx, "id", "meow_total"), MusicProgress.fmt(s.dur))
         v.setContentDescription(rid(ctx, "id", "meow_bar"), "Progress " + MusicProgress.fmt(now) + " of " + MusicProgress.fmt(s.dur))
+    }
+
+    private val SUNG = 0xFFC58BFF.toInt()          // the part of the current line that has been sung
+    private val LINE_STATUS = 0xFF8F86C8.toInt()    // "Lyrics are off" and the like
+
+    /**
+     * Previous / current / next lyric line. The current line is highlighted word by word up to the song's position. Plain TextViews, so every script
+     * (Devanagari, Urdu right-to-left, ...) is shaped by Android itself. Also used alone by the 1-second tick below (partial update).
+     */
+    private fun applyLyrics(ctx: Context, v: RemoteViews, s: MusicState) {
+        val idPrev = rid(ctx, "id", "meow_ly_prev"); val idCur = rid(ctx, "id", "meow_ly_cur"); val idNext = rid(ctx, "id", "meow_ly_next")
+        var prev: CharSequence = ""; var cur: CharSequence = ""; var next: CharSequence = ""
+        var live = false
+        if (hasSession(s.view)) {
+            val st = DeviceExtras.Lyrics.state
+            if (st == DeviceProtocol.LY_AVAILABLE) {
+                val pos = MusicProgress.now(s.pos, s.posAt, s.playing, System.currentTimeMillis(), s.dur)
+                val lp = DeviceExtras.Lyrics.leadPos(ctx, pos)
+                val c = DeviceExtras.Lyrics.current(lp)
+                prev = c.prev; next = c.next
+                val sp = SpannableString(c.cur)
+                val n = MusicWidgetLogic.sungChars(c.cur, DeviceExtras.Lyrics.lineFraction(lp)).coerceAtMost(c.cur.length)
+                if (n > 0) sp.setSpan(ForegroundColorSpan(SUNG), 0, n, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                cur = sp; live = true
+            } else cur = MusicWidgetLogic.lyricStatus(st)
+        }
+        v.setTextViewText(idPrev, prev); v.setTextViewText(idCur, cur); v.setTextViewText(idNext, next)
+        v.setTextColor(idCur, if (live) 0xFFFFFFFF.toInt() else LINE_STATUS)
     }
 
     fun build(ctx: Context, s: MusicState, widthDp: Int = 276): RemoteViews {
@@ -121,13 +159,18 @@ object MeowMusic {
             try {
                 val raw = Base64.decode(s.art, Base64.DEFAULT)
                 val bm = BitmapFactory.decodeByteArray(raw, 0, raw.size)
-                if (bm != null) { v.setImageViewBitmap(art, circle(bm, 96)); shown = true }
+                if (bm != null) { v.setImageViewBitmap(art, circle(bm, 168)); shown = true }
             } catch (e: Exception) { }
         }
-        v.setViewVisibility(art, if (shown) View.VISIBLE else View.GONE)   // missing artwork simply hides the slot
+        v.setViewVisibility(art, if (shown) View.VISIBLE else View.GONE)   // missing artwork: the record's own label shows instead
+        // the tonearm rests on the record while a track plays and lifts away when it is paused or nothing plays
+        v.setImageViewResource(rid(ctx, "id", "meow_arm"), rid(ctx, "drawable", if (sess && s.playing) "meow_tonearm_play" else "meow_tonearm_rest"))
         val bar = MusicProgress.hasProgress(sess, s.pos, s.dur)
-        v.setViewVisibility(rid(ctx, "id", "meow_bar_block"), if (bar) View.VISIBLE else View.GONE)   // live streams / no session: no fake progress
+        v.setViewVisibility(rid(ctx, "id", "meow_bar"), if (bar) View.VISIBLE else View.GONE)   // live streams / no session: no fake progress
+        v.setViewVisibility(rid(ctx, "id", "meow_elapsed"), if (bar) View.VISIBLE else View.INVISIBLE)
+        v.setViewVisibility(rid(ctx, "id", "meow_total"), if (bar) View.VISIBLE else View.INVISIBLE)
         if (bar) applyProgress(ctx, v, s, widthDp)
+        applyLyrics(ctx, v, s)
         return v
     }
 
@@ -150,14 +193,34 @@ object MeowMusic {
 
     /**
      * Keeps the bar and times moving while a track plays: one tiny partial update every 5 s (only the bar image and two labels, so the
-     * cat animation is not restarted), only while the screen is on. Handler timers do not wake a sleeping phone; the tick stops on pause.
+     * equalizer animation is not restarted), only while the screen is on. Handler timers do not wake a sleeping phone; the tick stops on pause.
      */
     fun syncTick(app: Context, st: MusicState) {
         appCtx = app
-        h.removeCallbacks(tickRun)
+        h.removeCallbacks(tickRun); h.removeCallbacks(lyricRun)
         if (st.playing && MusicProgress.hasProgress(true, st.pos, st.dur)) h.postDelayed(tickRun, TICK_MS)
+        if (st.playing && DeviceExtras.Lyrics.state == DeviceProtocol.LY_AVAILABLE) h.postDelayed(lyricRun, LYRIC_TICK_MS)   // lyric lines + word highlight, text only
     }
-    fun stopTick() { h.removeCallbacks(tickRun) }
+    fun stopTick() { h.removeCallbacks(tickRun); h.removeCallbacks(lyricRun) }
+
+    private fun lyricTick() {
+        val app = appCtx ?: return
+        try {
+            val m = AppWidgetManager.getInstance(app)
+            val ids = m.getAppWidgetIds(ComponentName(app, MeowMusicWidget::class.java))
+            if (ids.isEmpty()) return
+            val st = state(app)
+            if (!st.playing || DeviceExtras.Lyrics.state != DeviceProtocol.LY_AVAILABLE) return
+            if ((app.getSystemService(Context.POWER_SERVICE) as PowerManager).isInteractive) {
+                for (id in ids) {
+                    val p = RemoteViews(app.packageName, rid(app, "layout", layoutName(st.view)))
+                    applyLyrics(app, p, st)
+                    m.partiallyUpdateAppWidget(id, p)
+                }
+            }
+            h.postDelayed(lyricRun, LYRIC_TICK_MS)
+        } catch (e: Exception) { }
+    }
 
     private fun tick() {
         val app = appCtx ?: return
@@ -171,6 +234,7 @@ object MeowMusic {
                 for (id in ids) {
                     val p = RemoteViews(app.packageName, rid(app, "layout", layoutName(st.view)))
                     applyProgress(app, p, st, barWidthDp(m, id))
+                    applyLyrics(app, p, st)                      // also keeps the status line ("Looking for lyrics", "No lyrics found") current
                     m.partiallyUpdateAppWidget(id, p)
                 }
             }

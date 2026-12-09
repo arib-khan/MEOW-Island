@@ -104,6 +104,7 @@ fun extrasTests() {
     check(LyricScript.sourceLang("\u0924\u0941\u092E \u0939\u0940 \u0939\u094B") == "hi" && LyricScript.sourceLang("\u0627\u0631\u062F\u0648 \u0632\u0628\u0627\u0646") == "ur" && LyricScript.sourceLang("hello") == "auto", "script: translation source language")
     run {
         val l = Lrc.parse("[00:10.00]one\n[00:20.00]two\n[00:30.00]three")
+        check(Lrc.lineFraction(l, 5_000L) == 0f && Math.abs(Lrc.lineFraction(l, 13_000L) - 0.5f) < 0.001f && Lrc.lineFraction(l, 19_000L) == 1f && Lrc.lineFraction(l, 99_000L) == 1f, "lyrics: highlight progress inside a line (a line counts as sung within 6 s at most)")
         check(Lrc.msUntilNext(l, 5_000L) == 5_000L && Lrc.msUntilNext(l, 10_000L) == 10_000L && Lrc.msUntilNext(l, 29_900L) == 100L && Lrc.msUntilNext(l, 30_000L) == -1L, "lyrics: time until the next line (the phone changes the line exactly on time)")
     }
     run {

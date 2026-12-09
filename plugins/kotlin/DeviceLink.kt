@@ -750,7 +750,7 @@ object DeviceLink {
                 if (force || key != lastStepsKey || now - lastStepsAt > 120_000L) { lastStepsKey = key; lastStepsAt = now; sendState(DeviceProtocol.steps(s)) }
             }
         }
-        // music: the same state the Dancing Cat widget shows
+        // music: the same state the music player widget shows
         val ms = try { MeowMusic.state(ctx) } catch (e: Exception) { null }
         if (ms != null) {
             val session = ms.view.mode == MusicMode.PLAYING || ms.view.mode == MusicMode.PAUSED

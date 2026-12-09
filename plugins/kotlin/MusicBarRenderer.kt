@@ -8,7 +8,7 @@ import android.graphics.RectF
 import android.graphics.Shader
 
 /**
- * Draws the Dancing Cat widget's progress bar (rounded track, violet-to-pink fill, round white thumb) into one bitmap, because
+ * Draws the music player widget's progress bar (rounded track, violet-to-pink fill, round white thumb) into one bitmap, because
  * RemoteViews cannot draw a thumb. Uses only drawRoundRect / LinearGradient so the same code renders on the desktop shim
  * (tests/shim) for pixel checks. The bitmap is made at the widget's real pixel width so nothing is stretched.
  */

@@ -5,7 +5,7 @@ import java.util.Locale
 
 /**
  * Provider-independent snapshot of what a media app is playing. Nothing here imports android.*: it is unit-tested on a desktop
- * (tests/kotlin/run_device.sh) and every consumer (island, Dancing Cat widget, ESP32 link) works with this one model instead of
+ * (tests/kotlin/run_device.sh) and every consumer (island, music player widget, ESP32 link) works with this one model instead of
  * having a code path per music app.
  *
  * Android's MediaSession is the only supported source. A player decides how much it exposes: title is almost always there, artist,

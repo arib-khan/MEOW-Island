@@ -76,9 +76,9 @@ class DeviceModule(private val ctx: ReactApplicationContext) : ReactContextBaseJ
         p.resolve(JSONObject().put("provider", DeviceExtras.lyricsProvider(ctx)).put("state", DeviceExtras.Lyrics.state).put("detail", DeviceExtras.Lyrics.detail)
             .put("language", DeviceExtras.lyricsLanguage(ctx)).put("offsetMs", DeviceExtras.lyricsOffsetMs(ctx)).put("mode", DeviceExtras.Lyrics.mode).toString())
     }
-    @ReactMethod fun deviceLyricsSetProvider(name: String, p: Promise) { DeviceExtras.setLyricsProvider(ctx, name); DeviceLink.requestSync(); p.resolve(DeviceExtras.lyricsProvider(ctx)) }
-    @ReactMethod fun deviceLyricsSetLanguage(language: String, p: Promise) { DeviceExtras.setLyricsLanguage(ctx, language); DeviceLink.requestSync(); p.resolve(DeviceExtras.lyricsLanguage(ctx)) }
-    @ReactMethod fun deviceLyricsSetOffset(ms: Int, p: Promise) { DeviceExtras.setLyricsOffsetMs(ctx, ms); DeviceLink.requestSync(); p.resolve(DeviceExtras.lyricsOffsetMs(ctx)) }
+    @ReactMethod fun deviceLyricsSetProvider(name: String, p: Promise) { DeviceExtras.setLyricsProvider(ctx, name); DeviceLink.requestSync(); try { MeowMusic.refresh(ctx, true) } catch (e: Exception) { }; p.resolve(DeviceExtras.lyricsProvider(ctx)) }
+    @ReactMethod fun deviceLyricsSetLanguage(language: String, p: Promise) { DeviceExtras.setLyricsLanguage(ctx, language); DeviceLink.requestSync(); try { MeowMusic.refresh(ctx, true) } catch (e: Exception) { }; p.resolve(DeviceExtras.lyricsLanguage(ctx)) }
+    @ReactMethod fun deviceLyricsSetOffset(ms: Int, p: Promise) { DeviceExtras.setLyricsOffsetMs(ctx, ms); DeviceLink.requestSync(); try { MeowMusic.refresh(ctx, true) } catch (e: Exception) { }; p.resolve(DeviceExtras.lyricsOffsetMs(ctx)) }
 
     // ------------------------------------------------------------------ photo gallery (up to 24 photos, compressed and sent to the display)
     /** Opens Android's picker for one or more pictures. They are made upright, compressed to 240 x 320 JPEG and added to the gallery (this can take a few seconds
