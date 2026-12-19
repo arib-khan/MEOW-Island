@@ -43,3 +43,8 @@ Added with the UI redesign:
 
 - **lucide-react-native** (icons), ISC licence. Icon artwork is from the Lucide project (https://lucide.dev), also ISC, with parts derived from Feather (MIT).
 - **react-native-svg** (vector drawing for the progress ring and cat mascot), MIT licence.
+
+## Meow Coach (on-device chat)
+
+* **MediaPipe Tasks GenAI** (`com.google.mediapipe:tasks-genai`): Apache License 2.0, Copyright Google LLC.
+* **Gemma 3 1B Instruct** (not bundled; each user downloads it separately): provided by Google under the [Gemma Terms of Use](https://ai.google.dev/gemma/terms) and the Gemma Prohibited Use Policy. Anyone who downloads the model accepts those terms. Gemma is a trademark of Google LLC.

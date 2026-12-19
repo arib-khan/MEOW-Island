@@ -120,7 +120,22 @@ export default function Home() {
         </FadeIn>
       )}
 
-      <FadeIn index={3}><MusicPlayerCard media={media} progress={progress} /></FadeIn>
+      <FadeIn index={3}>
+        <PressableScale accessibilityRole="button" accessibilityLabel="Open Meow Coach, an offline lifestyle chat" onPress={() => go('coach')}>
+          <GlassCard>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
+              <Icon name="message" size={26} color={colors.primary} />
+              <View style={{ flex: 1 }}>
+                <T.Strong>Meow Coach</T.Strong>
+                <T.Caption>Chat about sleep, activity and habits. Runs offline on your phone.</T.Caption>
+              </View>
+              <Icon name="right" size={18} color={colors.textMuted} />
+            </View>
+          </GlassCard>
+        </PressableScale>
+      </FadeIn>
+
+      <FadeIn index={4}><MusicPlayerCard media={media} progress={progress} /></FadeIn>
     </ScreenContainer>
   );
 }

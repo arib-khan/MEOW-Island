@@ -11,6 +11,7 @@ import { WellbeingProvider } from './wellbeing';
 import { C, H, ErrorBox, Loading, Sub, useReduceMotion } from './ui';
 import { NavProvider, useNav } from './nav';
 import { useInsets } from './theme/insets';
+import { useKeyboardVisible } from './hooks/useKeyboard';
 import { AppHeader, BottomNavigation, ScreenContainer } from './components';
 import Home from './screens/Home';
 import Reminders from './screens/Reminders';
@@ -25,6 +26,7 @@ import WbAdult from './screens/wellbeing/Adult';
 import WbLog from './screens/wellbeing/Log';
 import Device from './screens/Device';
 import Gallery from './screens/Gallery';
+import Coach from './screens/Coach';
 import Settings from './screens/Settings';
 import IslandPosition from './screens/IslandPosition';
 import IslandSettings from './screens/settings/IslandSettings';
@@ -50,7 +52,7 @@ class Boundary extends React.Component<{ children: React.ReactNode }, { err?: Er
 function Gallery_() { const { back } = useNav(); return <ScreenContainer header={<AppHeader title="Photo gallery" subtitle="Send photos to your display" />}><Gallery back={back} /></ScreenContainer>; }
 const ROUTES: Record<string, React.ComponentType> = {
   home: Home, reminders: Reminders, screentime: ScreenTime, health: Health, device: Device, wellbeing: Wellbeing, settings: Settings,
-  'screentime/apps': MonitoredApps, 'device/gallery': Gallery_,
+  'screentime/apps': MonitoredApps, 'device/gallery': Gallery_, coach: Coach,
   'wellbeing/counter': WbCounter, 'wellbeing/block': WbBlock, 'wellbeing/goal': WbGoal, 'wellbeing/adult': WbAdult, 'wellbeing/log': WbLog,
   'settings/island': IslandSettings, 'settings/position': IslandPosition, 'settings/overlay': OverlaySettings, 'settings/widgets': WidgetsSettings,
   'settings/appearance': AppearanceSettings, 'settings/notifications': NotificationsSettings, 'settings/monitoring': MonitoringSettings,
@@ -75,6 +77,8 @@ function Routed() {
 
 function Shell() {
   const { top } = useInsets();
+  const { route } = useNav();
+  const kb = useKeyboardVisible();
   useEffect(() => {
     dev.start();                      // reconnect a paired Meow Island display (does nothing if none is paired)
     const rec = Notifications.addNotificationReceivedListener((n) => native.postActivity('reminder', 90, '⏰ ' + (n.request.content.body ?? 'Reminder'), 'Reminder', 15000));
@@ -86,7 +90,8 @@ function Shell() {
     <View style={{ flex: 1, backgroundColor: C.bg, paddingTop: top }}>
       <StatusBar barStyle="light-content" backgroundColor={C.bg} />
       <View style={{ flex: 1 }}><Routed /></View>
-      <BottomNavigation />
+      {/* the chat box gets the whole height while typing */}
+      {!(kb && route === 'coach') && <BottomNavigation />}
     </View>
   );
 }

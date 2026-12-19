@@ -46,6 +46,7 @@ The goal is simple: make a compact, customizable island that can surface music c
 | **Timers** | Run countdown timers and show timer state on the island | Basic start/cancel flow; pause/resume not implemented |
 | **Notification previews** | Surface notification content when Notification Access is granted | Implemented in source; device testing pending |
 | **Hide for full-screen video** | Attempt to hide the island during supported full-screen playback scenarios | Best-effort heuristic; not universally reliable |
+| **Meow Coach (offline AI chat)** | Chat about sleep, activity, screen time and habits with Gemma 3 1B (INT4) running fully on the phone; no account or API key. General lifestyle information only, with built-in emergency and medical-advice safeguards. See [`docs/COACH.md`](docs/COACH.md) | Implemented in source; not yet built or device-tested; needs a one-time model file |
 | **Cat-inspired look** | Dark UI, cat ears, and expressive 😾 / 😺 feedback | Included in current design |
 
 **Feature status is intentionally conservative:** source-code implementation is not the same as a verified, reliable feature on every device.

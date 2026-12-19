@@ -8,6 +8,14 @@ const OLD_PKG = 'com.smartisland.app';
 // Release signing that survives `expo prebuild --clean` (which regenerates android/ and would drop hand-edited Gradle files). The upload key and its passwords
 // are NOT in the project: put MYAPP_UPLOAD_STORE_FILE (absolute path), MYAPP_UPLOAD_KEY_ALIAS, MYAPP_UPLOAD_STORE_PASSWORD and MYAPP_UPLOAD_KEY_PASSWORD in
 // your user-level Gradle file (%USERPROFILE%\.gradle\gradle.properties). Without them the release build is still debug-signed, as before (fine for testing, rejected by Google Play).
+// On-device language model for Meow Coach. Keep the version in step with MediaPipeLlmRuntime.TASKS_GENAI_VERSION.
+// This is a plain Java library, so it does not depend on the project's Kotlin 1.9.x toolchain (see docs/COACH.md).
+const TASKS_GENAI = 'com.google.mediapipe:tasks-genai:0.10.27';
+function patchGradleLlm(g) {
+  if (g.includes('com.google.mediapipe:tasks-genai')) return g;
+  return g.replace(/^dependencies\s*\{/m, (m) => m + `\n    implementation("${TASKS_GENAI}")`);
+}
+
 function patchGradleSigning(g) {
   if (g.includes('MYAPP_UPLOAD_STORE_FILE')) return g;
   const releaseCfg = "project.hasProperty('MYAPP_UPLOAD_STORE_FILE') ? signingConfigs.release : signingConfigs.debug";
@@ -18,7 +26,7 @@ function patchGradleSigning(g) {
 
 module.exports = (config) => {
   const PKG = (config.android && config.android.package) || OLD_PKG;
-  config = withAppBuildGradle(config, (c) => { c.modResults.contents = patchGradleSigning(c.modResults.contents); return c; });
+  config = withAppBuildGradle(config, (c) => { c.modResults.contents = patchGradleLlm(patchGradleSigning(c.modResults.contents)); return c; });
   config = withAndroidManifest(config, (c) => {
     const m = c.modResults.manifest;
     const perms = ['SYSTEM_ALERT_WINDOW','FOREGROUND_SERVICE','FOREGROUND_SERVICE_SPECIAL_USE','POST_NOTIFICATIONS','RECEIVE_BOOT_COMPLETED','SCHEDULE_EXACT_ALARM','PACKAGE_USAGE_STATS','ACTIVITY_RECOGNITION','FOREGROUND_SERVICE_HEALTH','INTERNET','ACCESS_NETWORK_STATE'];
@@ -126,3 +134,4 @@ module.exports = (config) => {
   });
 };
 module.exports.patchGradleSigning = patchGradleSigning;
+module.exports.patchGradleLlm = patchGradleLlm;

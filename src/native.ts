@@ -152,3 +152,26 @@ export function usePerms() {
   }, [refresh]);
   return { ...p, loading, refresh };
 }
+
+
+// ---- Meow Coach: on-device language model (LocalLlmModule). Missing on APKs built before the feature, so every call is guarded.
+const L: any = NativeModules.LocalLlmModule;
+export const llmAvailable = !!L;
+export type LlmStatus = {
+  supported: boolean; modelName: string; modelFile: string; modelPresent: boolean; modelBytes: number; external: boolean; importDir: string;
+  loaded: boolean; loading: boolean; generating: boolean; runtime: string; runtimeVersion: string; contextTokens: number; ramTotalMb: number; ramAvailMb: number;
+};
+export type LlmDone = { id: string; status: 'done' | 'cancelled' | 'error'; error: string; ms: number; chars: number };
+export const llmEvents = L ? new NativeEventEmitter(N) : (null as unknown as NativeEventEmitter);   // emitted through IslandModule: llmState, llmToken, llmDone, llmImportProgress
+export const llm = {
+  status: async (): Promise<LlmStatus | null> => (L ? parse(await L.llmStatus()) : null),
+  load: async (): Promise<LlmStatus | null> => parse(await L.llmLoad()),
+  unload: async (): Promise<boolean> => !!(await L.llmUnload()),
+  /** Starts a reply and returns at once; listen for llmToken ({id,text}) and llmDone. */
+  generate: (id: string, prompt: string, options: { temperature?: number; topK?: number; topP?: number } = {}): Promise<boolean> => L.llmGenerate(id, prompt, JSON.stringify(options)),
+  cancel: (id: string) => { try { L?.llmCancel(id); } catch {} },
+  /** Opens the file picker and copies the chosen model into app storage. Resolves null if the picker was dismissed. */
+  importModel: async (): Promise<LlmStatus | null> => parse(await L.llmImportModel()),
+  cancelImport: () => { try { L?.llmCancelImport(); } catch {} },
+  deleteModel: async (): Promise<LlmStatus | null> => parse(await L.llmDeleteModel()),
+};
