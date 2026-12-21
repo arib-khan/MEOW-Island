@@ -113,7 +113,7 @@ export default function Home() {
             {pending.map((i) => (
               <View key={i.k} style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginTop: spacing.md }}>
                 <T.Body style={{ flex: 1 }}>{i.t}</T.Body>
-                <PrimaryButton small title="Grant" onPress={i.act} />
+                <PrimaryButton small title="Grant" style={{ flexShrink: 0 }} onPress={i.act} />
               </View>
             ))}
           </GlassCard>

@@ -1,27 +1,26 @@
 import React, { useEffect, useRef } from 'react';
-import { Animated, Easing, Pressable, PressableProps, StyleProp, StyleSheet, ViewStyle } from 'react-native';
+import { Animated, Easing, Pressable, PressableProps, StyleProp, ViewStyle } from 'react-native';
 import { useReduceMotion } from '../hooks/useReduceMotion';
 
-// Style keys that position the element inside its parent. They must sit on the OUTER Pressable, otherwise `flex: 1`, `width`, absolute offsets etc. are ignored.
-const OUTER = ['flex', 'flexGrow', 'flexShrink', 'flexBasis', 'alignSelf', 'width', 'minWidth', 'maxWidth', 'position', 'top', 'bottom', 'left', 'right', 'zIndex',
-  'margin', 'marginTop', 'marginBottom', 'marginLeft', 'marginRight', 'marginHorizontal', 'marginVertical', 'marginStart', 'marginEnd'];
-function splitStyle(style: StyleProp<ViewStyle>) {
-  const flat = (StyleSheet.flatten(style) ?? {}) as Record<string, any>;
-  const outer: Record<string, any> = {}, inner: Record<string, any> = {};
-  for (const k of Object.keys(flat)) (OUTER.includes(k) ? outer : inner)[k] = flat[k];
-  return { outer: outer as ViewStyle, inner: inner as ViewStyle };
-}
-
-/** Pressable that gently scales while pressed. Native-driver only, so it costs nothing while idle. */
+/**
+ * Pressable that gently scales while pressed. Native-driver only, so it costs nothing while idle.
+ *
+ * It is ONE view: the caller's style (size, flex, margins, background, padding...) and the press animation sit on the same node.
+ * It used to be two nested views, an outer Pressable and an inner Animated.View with flexGrow: 1. React Native runs Yoga in a legacy compatibility
+ * mode that stretches such a child to all the space it could possibly have, so any button that was not stretched by its parent grew to the height
+ * of its row, or of the whole scroll area ("Pairing…", "Cancel pairing", the Grant buttons). One node cannot do that.
+ */
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 export function PressableScale({ children, style, scaleTo = 0.97, disabled, ...rest }: PressableProps & { style?: StyleProp<ViewStyle>; scaleTo?: number; children?: React.ReactNode }) {
   const v = useRef(new Animated.Value(1)).current;
   const reduce = useReduceMotion();
   const to = (n: number) => { if (!reduce) Animated.timing(v, { toValue: n, duration: 90, easing: Easing.out(Easing.quad), useNativeDriver: true }).start(); };
-  const { outer, inner } = splitStyle(style);
+  const Comp: any = AnimatedPressable;
   return (
-    <Pressable {...rest} disabled={disabled} style={outer} onPressIn={(e) => { to(scaleTo); rest.onPressIn?.(e); }} onPressOut={(e) => { to(1); rest.onPressOut?.(e); }}>
-      <Animated.View style={[{ flexGrow: 1, transform: [{ scale: v }], opacity: disabled ? 0.5 : 1 }, inner]}>{children}</Animated.View>
-    </Pressable>
+    <Comp {...rest} disabled={disabled} style={[{ transform: [{ scale: v }], opacity: disabled ? 0.5 : 1 }, style]}
+      onPressIn={(e: any) => { to(scaleTo); rest.onPressIn?.(e); }} onPressOut={(e: any) => { to(1); rest.onPressOut?.(e); }}>
+      {children}
+    </Comp>
   );
 }
 

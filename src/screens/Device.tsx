@@ -6,7 +6,7 @@ import { useDevice } from '../device';
 import { SCREENS } from '../core/device';
 import { AppHeader, Checkbox, ErrorState, FadeIn, GlassCard, Icon, IconName, LoadingState, PressableScale, PrimaryButton, ScreenContainer, SecondaryButton, T } from '../components';
 import { DeviceStatusCard } from '../components/DeviceStatusCard';
-import { DeviceExtrasCards } from './DeviceExtras';
+import { DeviceExtrasCards, PhotoGalleryCard } from './DeviceExtras';
 import { PairingCard } from './device/PairingCard';
 import { WifiCard } from './device/WifiCard';
 import { useNav } from '../nav';
@@ -27,7 +27,7 @@ const SCREEN_ICON: Record<number, IconName> = { 0: 'clock', 1: 'steps', 2: 'musi
 
 /** The "Meow Island Device" tab: pair the ESP32 display, see its connection, choose its screen, set its Wi-Fi. All native calls are unchanged. */
 export default function Device() {
-  const { state: d, found, ready, refresh, scan } = useDevice();
+  const { state: d, found, ready, refresh, scan, reconnect, ensurePermission } = useDevice();
   const { go } = useNav();
   const [busy, setBusy] = useState('');
   const [note, setNote] = useState('');
@@ -54,7 +54,7 @@ export default function Device() {
             {!!stateHint && <T.Caption style={{ textAlign: 'center', marginTop: spacing.md }}>{stateHint}</T.Caption>}
             <View style={{ flexDirection: 'row', gap: spacing.sm, marginTop: spacing.lg, alignSelf: 'stretch' }}>
               {needsReconnect
-                ? <ActionTile icon="refresh" label="Reconnect" disabled={busy === 'reconnect'} onPress={() => act('reconnect', async () => dev.reconnect())} />
+                ? <ActionTile icon="refresh" label="Reconnect" disabled={busy === 'reconnect'} onPress={() => act('reconnect', async () => { await reconnect(); })} />
                 : <ActionTile icon="unlink" label="Disconnect" disabled={busy === 'disc'} onPress={() => act('disc', async () => dev.disconnect())} />}
               <ActionTile icon="unlink" label="Unpair" danger onPress={unpair} />
               <ActionTile icon="refresh" label="Sync" disabled={!d.ready || busy === 'sync'} onPress={() => act('sync', () => dev.syncNow())} />
@@ -74,9 +74,16 @@ export default function Device() {
           </View>
         </GlassCard>
       )}
+      {d.paired && d.state === 'no_permission' && (
+        <GlassCard tone="warning">
+          <T.Strong>Bluetooth permission needed</T.Strong>
+          <T.Caption style={{ marginTop: 4 }}>Meow Island needs the “Nearby devices” permission (Android 11 and older: Location) to talk to your display. Your pairing is kept.</T.Caption>
+          <View style={{ marginTop: spacing.md, alignSelf: 'flex-start' }}><PrimaryButton small title="Allow Nearby devices" onPress={() => act('perm', async () => { await reconnect(); })} /></View>
+        </GlassCard>
+      )}
       {!!note && <T.Caption style={{ marginBottom: spacing.md, paddingHorizontal: spacing.xs }}>{note}</T.Caption>}
 
-      {!d.paired && <PairingCard d={d} found={found} scan={scan} act={act} />}
+      {!d.paired && <PairingCard d={d} found={found} scan={scan} act={act} allow={ensurePermission} />}
 
       {d.paired && (
         <FadeIn index={1}>
@@ -103,7 +110,7 @@ export default function Device() {
         </FadeIn>
       )}
 
-      {d.paired && <DeviceExtrasCards ready={d.ready} openGallery={() => go('device/gallery')} />}
+      {d.paired ? <DeviceExtrasCards ready={d.ready} openGallery={() => go('device/gallery')} /> : <PhotoGalleryCard ready={false} openGallery={() => go('device/gallery')} />}
 
       {!!d.diag && (
         <GlassCard>

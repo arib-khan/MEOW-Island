@@ -13,7 +13,7 @@ const Step = ({ n, children }: { n: number; children: React.ReactNode }) => (
 );
 
 /** Add-device flow: instructions, scan, results, pair. Shown only while no display is paired. */
-export function PairingCard({ d, found, scan, act }: { d: DeviceState; found: Found[]; scan: () => Promise<boolean>; act: (name: string, fn: () => Promise<any>) => void }) {
+export function PairingCard({ d, found, scan, act, allow }: { d: DeviceState; found: Found[]; scan: () => Promise<boolean>; act: (name: string, fn: () => Promise<any>) => void; allow?: () => Promise<boolean> }) {
   return (
     <GlassCard>
       <T.Title>Add device</T.Title>
@@ -23,7 +23,7 @@ export function PairingCard({ d, found, scan, act }: { d: DeviceState; found: Fo
       <Step n={4}>The display shows a 6-digit code. Type it into Android’s pairing box. Only someone who can see the display can pair.</Step>
       <View style={{ marginTop: spacing.lg }}><PrimaryButton icon="bluetooth" title={d.scanning ? 'Searching…' : 'Find my display'} busy={d.scanning} disabled={d.state === 'pairing'} onPress={() => act('scan', scan)} /></View>
       {d.state === 'bluetooth_off' && <View style={{ marginTop: spacing.md }}><ErrorState text="Bluetooth is off. Turn it on, then search again." action={<SecondaryButton small title="Bluetooth settings" onPress={() => dev.openBluetoothSettings()} />} /></View>}
-      {d.state === 'no_permission' && <View style={{ marginTop: spacing.md }}><ErrorState text="Meow Island needs the “Nearby devices” permission (Android 11 and older: Location) to find the display. Tap Find my display again and allow it." /></View>}
+      {d.state === 'no_permission' && <View style={{ marginTop: spacing.md }}><ErrorState text="Meow Island needs the “Nearby devices” permission (Android 11 and older: Location) to find the display. Tap the button below, or Find my display, and allow it." action={allow ? <SecondaryButton small title="Allow Nearby devices" onPress={() => act('perm', async () => { await allow(); })} /> : undefined} /></View>}
       {d.scanning && <LoadingState label="Looking for Meow Island displays nearby…" />}
       {found.map((f) => (
         <View key={f.address} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: spacing.md, borderTopWidth: 1, borderTopColor: colors.border, gap: spacing.md, marginTop: spacing.sm }}>

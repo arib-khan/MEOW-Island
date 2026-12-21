@@ -76,7 +76,7 @@ export default function Health() {
     if (!cfg.stepCounter) return <EmptyState icon="steps" title="Step counter is off" hint="Everything here is optional. Turn it on to count today’s steps from your phone’s sensor. Readings stay on this phone." action={<PrimaryButton icon="steps" title="Turn on step counter" onPress={() => toggleStep('stepCounter', true)} />} />;
     if (!snap) return <LoadingState label="Reading sensor…" />;
     if (st && !st.counter && !st.detector) return <ErrorState text="This phone has no step sensor, so steps cannot be tracked." />;
-    if (st && !st.permission) return <View><ErrorState text="Physical activity permission is required to count steps." /><PrimaryButton title="Grant permission" onPress={async () => { if (await needsSensorConsent()) update({}); }} /></View>;
+    if (st && !st.permission) return <View><ErrorState text="Physical activity permission is required to count steps." /><View style={{ alignSelf: 'flex-start', marginTop: spacing.sm }}><PrimaryButton small title="Grant permission" onPress={async () => { if (await needsSensorConsent()) update({}); }} /></View></View>;
     if (!snap.hasToday) return <EmptyState icon="steps" title="Waiting for the first reading" hint="Steps taken before tracking started are never guessed." />;
     return (
       <View style={{ alignItems: 'center' }}>

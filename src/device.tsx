@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, PermissionsAndroid, Platform } from 'react-native';
+import { Alert, AppState, Linking, PermissionsAndroid, Platform } from 'react-native';
 import { dev, deviceAvailable, devEvents } from './native';
 import { DeviceState, EMPTY_DEVICE, Found, mergeDeviceState, parseFound } from './core/device';
 
@@ -12,7 +12,12 @@ export function useDevice() {
 
   const refresh = useCallback(async () => {
     if (!deviceAvailable) { setReady(true); return; }
-    try { const st = mergeDeviceState(await dev.getState()); if (alive.current) setState(st); } catch { /* keep what is shown */ }
+    try {
+      const st = mergeDeviceState(await dev.getState());
+      if (alive.current) setState(st);
+      // The permission was granted (in the dialog or in Android's settings) after the link had stopped for lack of it: pick up where it left off.
+      if (st.paired && st.state === 'no_permission' && st.permission) { try { await dev.reconnect(); } catch { /* the next state event shows the outcome */ } }
+    } catch { /* keep what is shown */ }
     if (alive.current) setReady(true);
   }, []);
 
@@ -28,24 +33,48 @@ export function useDevice() {
   }, [refresh]);
 
   /** Asks Android for the Bluetooth permission this phone needs (Nearby devices on Android 12+, Location on older versions). */
-  const askPermission = useCallback(async (): Promise<boolean> => {
-    if (Platform.OS !== 'android') return false;
+  const requestBluetooth = useCallback(async (): Promise<'granted' | 'denied' | 'blocked'> => {
+    if (Platform.OS !== 'android') return 'denied';
     try {
-      if (Platform.Version >= 31) {
-        const r = await PermissionsAndroid.requestMultiple([PermissionsAndroid.PERMISSIONS.BLUETOOTH_SCAN, PermissionsAndroid.PERMISSIONS.BLUETOOTH_CONNECT]);
-        return Object.values(r).every((v) => v === PermissionsAndroid.RESULTS.GRANTED);
-      }
-      return (await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION)) === PermissionsAndroid.RESULTS.GRANTED;
-    } catch { return false; }
+      const P = PermissionsAndroid;
+      const r: Record<string, string> = Platform.Version >= 31
+        ? await P.requestMultiple([P.PERMISSIONS.BLUETOOTH_SCAN, P.PERMISSIONS.BLUETOOTH_CONNECT])
+        : { loc: await P.request(P.PERMISSIONS.ACCESS_FINE_LOCATION) };
+      const v = Object.values(r);
+      return v.every((x) => x === P.RESULTS.GRANTED) ? 'granted' : v.some((x) => x === P.RESULTS.NEVER_ASK_AGAIN) ? 'blocked' : 'denied';
+    } catch { return 'denied'; }
   }, []);
+  const askPermission = useCallback(async (): Promise<boolean> => (await requestBluetooth()) === 'granted', [requestBluetooth]);
+
+  /**
+   * True when the app may use Bluetooth. Asks if it can. When Android will not show the question again (denied twice), says so and opens the app's
+   * settings instead of leaving the person with a button that does nothing.
+   */
+  const ensurePermission = useCallback(async (): Promise<boolean> => {
+    if (await dev.hasPermission()) return true;
+    const r = await requestBluetooth();
+    if (r === 'blocked') {
+      Alert.alert('Allow Nearby devices', 'Android will not ask again. Open the app settings, choose Permissions, and allow “Nearby devices” (on Android 11 and older: Location). Then come back and the display reconnects by itself.',
+        [{ text: 'Not now', style: 'cancel' }, { text: 'Open app settings', onPress: () => { Linking.openSettings().catch(() => {}); } }]);
+    }
+    await refresh();
+    return r === 'granted';
+  }, [refresh, requestBluetooth]);
+
+  /** Reconnect button: makes sure the permission is there first (the native side cannot ask for it), then reconnects. */
+  const reconnect = useCallback(async (): Promise<boolean> => {
+    if (!(await ensurePermission())) return false;
+    await dev.reconnect();
+    return true;
+  }, [ensurePermission]);
 
   const scan = useCallback(async () => {
-    if (!(await dev.hasPermission()) && !(await askPermission())) { await refresh(); return false; }
+    if (!(await ensurePermission())) return false;
     setFound([]);
     const ok = await dev.scanStart();
     await refresh();
     return ok;
-  }, [askPermission, refresh]);
+  }, [ensurePermission, refresh]);
 
-  return { state, found, ready, refresh, scan, askPermission };
+  return { state, found, ready, refresh, scan, askPermission, ensurePermission, reconnect };
 }

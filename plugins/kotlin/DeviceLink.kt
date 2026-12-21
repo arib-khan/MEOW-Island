@@ -81,6 +81,8 @@ object DeviceLink {
     private var verifying = false                         // waiting for the first ENCRYPTED read: only then is the link really usable
     private var removingBond = false
     private var recoveryTried = false                     // at most one automatic bond repair per user action
+    private var lastBondReason = -1                       // why Android ended the last bond attempt (BluetoothDevice.UNBOND_REASON_*), -1 when unknown
+    private var cacheRefreshed = false                  // the display's service list was already cleared once in this series of attempts
     private var pairPhase = 0                             // 0 none, 1 Android is bonding, 2 bonded and waiting for the first secure connection
     private var sawBonding = false
     private var bondedBefore: Set<String> = emptySet()
@@ -171,7 +173,9 @@ object DeviceLink {
                         val dev = deviceOf(i)
                         val st = i.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, BluetoothDevice.ERROR)
                         val prev = i.getIntExtra(BluetoothDevice.EXTRA_PREVIOUS_BOND_STATE, BluetoothDevice.ERROR)
-                        h.post { onBondChanged(dev?.address, st, prev) }
+                        // Why a bond ended is a hidden extra (the key is spelled out so the app still builds everywhere); 1 means Android saw a wrong passkey.
+                        val reason = i.getIntExtra("android.bluetooth.device.extra.REASON", -1)
+                        h.post { if (st == BluetoothDevice.BOND_NONE && reason > 0) lastBondReason = reason; onBondChanged(dev?.address, st, prev, reason) }
                     }
                     BluetoothAdapter.ACTION_STATE_CHANGED -> {
                         val st = i.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR)
@@ -199,8 +203,8 @@ object DeviceLink {
     }
 
     /** Broadcasts are only a hint: the pairing poll below reads the real bond state, so a missed or oddly addressed broadcast cannot strand the UI. */
-    private fun onBondChanged(address: String?, st: Int, prev: Int) {
-        diag("bond $address: $prev -> $st")
+    private fun onBondChanged(address: String?, st: Int, prev: Int, reason: Int = -1) {
+        diag("bond $address: $prev -> $st" + (if (st == BluetoothDevice.BOND_NONE && reason > 0) " (reason $reason)" else ""))
         if (st == BluetoothDevice.BOND_BONDING) sawBonding = true
         if (pendingPair != null && pairPhase == 1) { pairPoll(); return }
         // a bond that disappears while we think we are paired (removed in Android's settings, or lost)
@@ -308,7 +312,7 @@ object DeviceLink {
         val a = adapter()
         if (a == null || !a.isEnabled) { setState(S_BT_OFF); return false }
         val picked = found[address]
-        stopScan(); error = ""; bondProblem = false; encFailures = 0
+        stopScan(); error = ""; bondProblem = false; encFailures = 0; lastBondReason = -1
         cancelPairTimers(); closeGatt()                    // never pair on top of an old connection or a stale pending operation
         return try {
             val dev = a.getRemoteDevice(address)
@@ -339,7 +343,7 @@ object DeviceLink {
             val moved = a.bondedDevices?.firstOrNull { it.address !in bondedBefore && (it.name ?: "").startsWith("MeowIsland") }
             if (moved != null) { onBonded(moved.address, "bonded under another address"); return }
             if (st == BluetoothDevice.BOND_NONE && sawBonding) {
-                failPairing("Pairing did not finish. The code may have been wrong or it timed out. If the display showed no code, hold its BOOT button for 3 seconds first, then try again.")
+                failPairing(pairFailureText(lastBondReason))
                 return
             }
         } catch (e: Exception) { diag("pairPoll: " + e.javaClass.simpleName) }
@@ -371,6 +375,21 @@ object DeviceLink {
     }
 
     @SuppressLint("MissingPermission")
+    /** Android's own reason for a failed bond, in words a person can act on. */
+    private fun pairFailureText(reason: Int): String {
+        val tail = " Hold the display's BOOT button for 3 seconds so it shows a fresh code, tap Pair once, and type the code that is on the display right now."
+        return when (reason) {
+            1 -> "The code you typed did not match the one on the display." + tail                       // UNBOND_REASON_AUTH_FAILED
+            2 -> "The pairing request was rejected." + tail                                              // AUTH_REJECTED
+            3 -> "Pairing was cancelled before it finished." + tail                                      // AUTH_CANCELED
+            4 -> "The display stopped answering during pairing. Move the phone closer and try again."    // REMOTE_DEVICE_DOWN
+            6 -> "Pairing took too long, so Android gave up." + tail                                     // AUTH_TIMEOUT
+            7 -> "Android paused pairing because of too many attempts. Wait a minute, then try again."   // REPEATED_ATTEMPTS
+            8 -> "The display cancelled pairing." + tail                                                 // REMOTE_AUTH_CANCELED
+            else -> "Pairing did not finish. The code may have been wrong or it timed out." + tail
+        }
+    }
+
     private fun failPairing(msg: String) {
         diag("pairing failed: $msg")
         cancelPairTimers()
@@ -565,6 +584,12 @@ object DeviceLink {
         }
     }
 
+    /** @hide API, so by reflection and best effort. Returns true when Android cleared its cached service list for this device. */
+    private fun refreshGattCache(g: BluetoothGatt): Boolean = try {
+        val ok = (BluetoothGatt::class.java.getMethod("refresh").invoke(g) as? Boolean) ?: false
+        diag("service cache refresh -> $ok"); ok
+    } catch (e: Exception) { diag("service cache refresh not available: " + e.javaClass.simpleName); false }
+
     private fun markBondProblem() {
         bondProblem = true
         error = "This phone and the display no longer agree on their pairing. Use Repair pairing below (hold the display's BOOT button for 3 seconds first)."
@@ -577,9 +602,15 @@ object DeviceLink {
     @SuppressLint("MissingPermission")
     private fun onServices(g: BluetoothGatt, st: Int) {
         if (g !== gatt) return
-        val svc = g.getService(SERVICE)
+        val svc = if (st == BluetoothGatt.GATT_SUCCESS) g.getService(SERVICE) else null
         rx = svc?.getCharacteristic(RX); statusChr = svc?.getCharacteristic(STATUS)
-        if (st != BluetoothGatt.GATT_SUCCESS || rx == null || statusChr == null) {
+        if (st != BluetoothGatt.GATT_SUCCESS) {
+            // Discovery failing is a transient radio problem, not proof that this is the wrong device: keep retrying with the normal back-off.
+            connectFailed("The display did not list its services (code $st). Trying again."); return
+        }
+        if (rx == null || statusChr == null) {
+            // Android keeps a copy of a device's service list. After the display's firmware changed it can be stale: clear it once and reconnect.
+            if (!cacheRefreshed && refreshGattCache(g)) { cacheRefreshed = true; connectFailed("Refreshing the display's service list."); return }
             error = "This device does not look like a Meow Island display."; diag(error); closeGatt(); setState(S_DISCONNECTED); return
         }
         try {
@@ -633,6 +664,7 @@ object DeviceLink {
     private fun becomeReady(g: BluetoothGatt) {
         stepGen++                                        // cancels every pending step timer of this connection
         cancelPairTimers(); pairPhase = 0
+        cacheRefreshed = false
         ready = true; attempts = 0; encFailures = 0; writeFailures = 0; bondProblem = false; error = ""; pendingPair = null; recoveryTried = false
         diag("ready (mtu $mtu)")
         prefs().edit().putBoolean("paired", true).apply()

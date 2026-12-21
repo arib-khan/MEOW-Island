@@ -13,7 +13,7 @@ function Seg({ label, options, value, onChange, disabled }: { label: string; opt
       <Text style={{ color: C.sub, fontSize: 12, marginBottom: 6 }}>{label}</Text>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         {options.map(([t, v]) => (
-          <Pressable key={t} accessibilityRole="button" accessibilityLabel={`${label}: ${t}`} disabled={disabled} onPress={() => onChange(v)}
+          <Pressable key={t} accessibilityRole="button" accessibilityLabel={`${label}: ${t}`} disabled={disabled} onPress={() => onChange(v)} hitSlop={3}
             style={{ paddingHorizontal: 14, minHeight: 38, justifyContent: 'center', borderRadius: 19, opacity: disabled ? 0.5 : 1, backgroundColor: value === v ? C.accent : C.card2 }}>
             <Text style={{ color: value === v ? C.onAccent : C.text, fontSize: 13 }}>{t}</Text>
           </Pressable>

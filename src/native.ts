@@ -175,3 +175,7 @@ export const llm = {
   cancelImport: () => { try { L?.llmCancelImport(); } catch {} },
   deleteModel: async (): Promise<LlmStatus | null> => parse(await L.llmDeleteModel()),
 };
+
+// ---- Bottom system-bar inset (InsetsModule). Missing on older APKs: callers treat that as 0, which is the behaviour before this existed.
+const Ins: any = NativeModules.InsetsModule;
+export const insetsBottom = async (): Promise<number> => { try { const v = Ins ? await Ins.insetsBottom() : 0; return typeof v === 'number' && isFinite(v) ? Math.max(0, Math.min(80, v)) : 0; } catch { return 0; } };

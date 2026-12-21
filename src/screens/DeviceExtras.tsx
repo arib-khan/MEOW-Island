@@ -18,6 +18,18 @@ function lyricStatus(state: number): string {
   }
 }
 
+/** Entry to the photo gallery. Always shown on the Device tab, paired or not: photos can be added and arranged on the phone at any time and are sent when the display connects. */
+export function PhotoGalleryCard({ ready, openGallery }: { ready: boolean; openGallery: () => void }) {
+  return (
+    <GlassCard>
+      <T.Title>Photo gallery</T.Title>
+      <T.Caption style={{ marginTop: spacing.xs }}>Pick photos on this phone. They are compressed small and the display shows them full screen as a slideshow, with the time per photo you choose.</T.Caption>
+      <View style={{ marginTop: spacing.md }}><PrimaryButton icon="image" title="Open Photo Gallery" onPress={openGallery} /></View>
+      {!ready && <T.Caption style={{ marginTop: spacing.sm }}>Connect to the display to send photos. You can add and arrange them now.</T.Caption>}
+    </GlassCard>
+  );
+}
+
 export function DeviceExtrasCards({ ready, openGallery }: { ready: boolean; openGallery: () => void }) {
   const [n, setN] = useState<{ enabled: boolean; access: boolean; count: number; preview: boolean } | null>(null);
   const [ly, setLy] = useState<'off' | 'online'>('off');
@@ -93,12 +105,7 @@ export function DeviceExtrasCards({ ready, openGallery }: { ready: boolean; open
         )}
       </GlassCard>
 
-      <GlassCard>
-        <T.Title>Photo gallery</T.Title>
-        <T.Caption style={{ marginTop: spacing.xs }}>Pick photos on this phone. They are compressed small and the display shows them full screen as a slideshow, with the time per photo you choose.</T.Caption>
-        <View style={{ marginTop: spacing.md }}><PrimaryButton icon="image" title="Open Photo Gallery" onPress={openGallery} /></View>
-        {!ready && <T.Caption style={{ marginTop: spacing.sm }}>Connect to the display to send photos. You can add and arrange them now.</T.Caption>}
-      </GlassCard>
+      <PhotoGalleryCard ready={ready} openGallery={openGallery} />
       {!!err && <ErrorState text={err} />}
     </>
   );

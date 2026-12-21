@@ -22,10 +22,13 @@ export function GlassCard({ children, style, elevated, tone }: Kids & { style?: 
   );
 }
 
+/** Small buttons look 38 high but must still be easy to hit: the touch area grows to the app's 44 minimum without changing how they look. */
+const SMALL_HIT = { top: 3, bottom: 3, left: 4, right: 4 } as const;
+
 type BtnProps = { title: string; onPress: () => void; icon?: IconName; disabled?: boolean; busy?: boolean; small?: boolean; style?: StyleProp<ViewStyle> };
 function ButtonBase({ title, onPress, icon, disabled, busy, small, style, bg, fg, border }: BtnProps & { bg: string; fg: string; border?: string }) {
   return (
-    <PressableScale accessibilityRole="button" accessibilityLabel={title} accessibilityState={{ disabled: !!disabled || !!busy, busy: !!busy }} disabled={disabled || busy} onPress={onPress}
+    <PressableScale accessibilityRole="button" accessibilityLabel={title} accessibilityState={{ disabled: !!disabled || !!busy, busy: !!busy }} disabled={disabled || busy} onPress={onPress} hitSlop={small ? SMALL_HIT : undefined}
       style={[{ minHeight: small ? 38 : 48, borderRadius: radius.md, paddingHorizontal: small ? spacing.md : spacing.xl, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: bg, borderWidth: border ? 1 : 0, borderColor: border }, style]}>
       {busy ? <ActivityIndicator size="small" color={fg} /> : icon ? <Icon name={icon} size={small ? 16 : 18} color={fg} /> : null}
       <Text numberOfLines={1} style={{ color: fg, fontWeight: '800', fontSize: small ? 13 : 15 }}>{title}</Text>
