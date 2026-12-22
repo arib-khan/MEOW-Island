@@ -149,7 +149,7 @@ test('music player widget: both layouts carry every view the code drives, and th
   }
   assert.ok(/ViewFlipper/.test(play) && !/ViewFlipper/.test(idle), 'only the play layout animates');
   assert.ok(!/meow_dance|meow_cat_flip|meow_eq_/.test(play + idle), 'no cat frames in the widget');
-  for (const d of ['meow_vinyl', 'meow_tonearm_play', 'meow_tonearm_rest', 'meow_bars_0', 'meow_bars_5', 'meow_bars_idle', 'meow_preview_music']) {
+  for (const d of ['meow_bars_0', 'meow_bars_5', 'meow_bars_idle', 'meow_preview_music']) {
     assert.ok(fs.existsSync(path.join(res, 'drawable-nodpi', d + '.png')), d + '.png exists');
   }
   for (const d of play.matchAll(/@drawable\/(\w+)/g)) {

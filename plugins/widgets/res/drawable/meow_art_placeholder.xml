@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Shown where the album cover goes when the player gives none. 120 dp so it is as big as a real cover (the layout scales both down together). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="120dp" android:height="120dp" android:viewportWidth="120" android:viewportHeight="120">
+    <path android:fillColor="#FF2A2350" android:pathData="M24,0 H96 A24,24 0 0 1 120,24 V96 A24,24 0 0 1 96,120 H24 A24,24 0 0 1 0,96 V24 A24,24 0 0 1 24,0 Z"/>
+    <path android:fillColor="#FF8F86C8" android:pathData="M50,34 L84,28 L84,76 A10,10 0 1 1 78,67 L78,43 L56,47 L56,82 A10,10 0 1 1 50,73 Z"/>
+</vector>
