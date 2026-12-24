@@ -1,18 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Music player widget. The "play" layout holds the equalizer frame animator; the "idle" layout has none, so nothing animates when music is not playing. Same view ids in both.
-     Top: the album cover (as large as the height allows, up to 120 dp) beside the title + equalizer, artist and three lyric lines. Bottom: progress bar, times and controls.
-     The card has no border. The cover is a wrap_content ImageView with adjustViewBounds: Kotlin draws it 120 dp square and the launcher shrinks it when the widget is short. -->
+     Top: title + equalizer, artist and three lyric lines on the left; on the right the vinyl record with the album cover and the tonearm (as large as the height allows, up to 120 dp). Bottom: progress bar, times and controls.
+     The card has no border. Record, cover and arm are ONE bitmap that Kotlin draws 120 dp square; the ImageView is wrap_content with adjustViewBounds, so the launcher shrinks it when the widget is short. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/meow_root" android:layout_width="match_parent" android:layout_height="match_parent"
     android:background="@drawable/meow_music_bg" android:orientation="vertical"
     android:paddingStart="14dp" android:paddingEnd="14dp" android:paddingTop="10dp" android:paddingBottom="4dp">
 
     <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal" android:gravity="center_vertical">
-        <ImageView android:id="@+id/meow_art" android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:adjustViewBounds="true" android:maxHeight="120dp" android:maxWidth="120dp" android:scaleType="fitCenter"
-            android:src="@drawable/meow_art_placeholder" android:contentDescription="Album art"/>
-
-        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:gravity="center_vertical" android:paddingStart="14dp">
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:gravity="center_vertical" android:paddingEnd="8dp">
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
                 <TextView android:id="@+id/meow_title" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:singleLine="true" android:ellipsize="end"
                     android:fontFamily="sans-serif-medium" android:textSize="17sp" android:textStyle="bold" android:textColor="#FFFFFF" android:textDirection="firstStrong" android:textAlignment="textStart"/>
@@ -36,6 +32,10 @@
                     android:textSize="11sp" android:textColor="#7F76B8" android:textDirection="firstStrong" android:textAlignment="textStart"/>
             </LinearLayout>
         </LinearLayout>
+
+        <ImageView android:id="@+id/meow_art" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:adjustViewBounds="true" android:maxHeight="120dp" android:maxWidth="120dp" android:scaleType="fitCenter"
+            android:src="@drawable/meow_vinyl" android:contentDescription="Album art on a record"/>
     </LinearLayout>
 
     <ImageView android:id="@+id/meow_bar" android:layout_width="match_parent" android:layout_height="14dp" android:scaleType="fitXY" android:visibility="gone" android:contentDescription="Progress"/>

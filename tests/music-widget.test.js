@@ -12,28 +12,33 @@ test('music widget: the card has no border and no glow', () => {
   assert.ok(/<corners android:radius="28dp"/.test(bg) && /<gradient/.test(bg));
   assert.ok(!/layer-list/.test(bg), 'a single shape: nothing is stacked to fake a glow');
 });
-test('music widget: the cover is a large rounded square that shrinks with the widget instead of a 51 dp circle', () => {
+test('music widget: the vinyl record stays, with a larger album cover, and it scales down with the widget', () => {
   for (const x of [playXml, idleXml]) {
     const art = x.match(/<ImageView android:id="@\+id\/meow_art"[^>]*>/)[0];
     assert.ok(/adjustViewBounds="true"/.test(art) && /maxHeight="120dp"/.test(art) && /layout_height="wrap_content"/.test(art), 'scales down, never beyond 120 dp');
-    assert.ok(/src="@drawable\/meow_art_placeholder"/.test(art) && !/visibility="gone"/.test(art), 'always visible: placeholder until a cover arrives');
-    assert.ok(!/meow_vinyl|meow_arm|tonearm|51dp|84dp/.test(x), 'record and tonearm are gone');
+    assert.ok(/src="@drawable\/meow_vinyl"/.test(art), 'the record is what shows until Kotlin draws the real picture');
+    assert.ok(!/meow_arm/.test(x), 'the arm is part of the one picture now, so no separate view that could drift out of line');
+    assert.ok(x.indexOf('@+id/meow_title') < x.indexOf('@+id/meow_art'), 'record on the right, text on the left, as before');
   }
   const kt = K('MeowMusicWidget.kt');
-  assert.ok(/ART_DP = 120f/.test(kt) && /ART_CORNER = 0\.2f/.test(kt) && /drawRoundRect\(RectF\(0f, 0f, size\.toFloat\(\), size\.toFloat\(\)\), r, r, p\)/.test(kt));
-  assert.ok(/Math\.round\(ART_DP \* ctx\.resources\.displayMetrics\.density\)/.test(kt), 'drawn at 120 dp for this screen\u2019s density');
-  assert.ok(/if \(!shown\) v\.setImageViewResource\(art, rid\(ctx, "drawable", "meow_art_placeholder"\)\)/.test(kt));
-  assert.ok(!/circle\(|meow_arm|tonearm/.test(kt));
-  const ph = R('drawable', 'meow_art_placeholder.xml');
-  assert.ok(/android:width="120dp" android:height="120dp"/.test(ph), 'same size as a real cover');
+  const art = num(/ART_SHARE = ([\d.]+)f/, kt), rec = num(/RECORD_DP = (\d+)f/, kt);
+  assert.ok(art >= 0.7 && art <= 0.78, 'cover is ' + art + ' of the record (it was 51 / 84 = 0.61), grooves still show around it');
+  assert.strictEqual(rec, 120);
+  assert.ok(art * rec >= 85, 'cover up to ' + art * rec + ' dp, was 51');
+  const f = kt.slice(kt.indexOf('private fun record('), kt.indexOf('private fun btn('));
+  assert.ok(f.indexOf('"meow_vinyl"') > 0 && f.indexOf('"meow_vinyl"') < f.indexOf('drawCircle') && f.indexOf('drawCircle') < f.indexOf('"meow_tonearm_play"'), 'record, then cover, then arm');
+  assert.ok(/@Synchronized private fun record/.test(kt) && /if \(hit != null && recordKey == key\) return hit/.test(kt), 'kept between redraws, safe across threads');
+  assert.ok(/sess && s\.playing/.test(kt) && /"meow_tonearm_rest"/.test(kt), 'arm rests on the record only while a track plays');
+  assert.ok(!/meow_arm|rounded\(|meow_art_placeholder/.test(kt));
+  const dir = _pw.join(__dirname, '..', 'plugins', 'widgets', 'res', 'drawable-nodpi');
+  for (const n of ['meow_vinyl', 'meow_tonearm_play', 'meow_tonearm_rest']) { const b = _fsw.readFileSync(_pw.join(dir, n + '.png')); assert.ok(b.readUInt32BE(16) === 400 && b.readUInt32BE(20) === 400, n + ' present, 400 x 400'); }
 });
 test('music widget: both layouts expose the same views, so the Kotlin that fills them cannot hit a missing id', () => {
   // the only intended difference: the playing layout holds the equalizer animator, the idle one does not
   const ids = (x) => [...x.matchAll(/@\+id\/(\w+)/g)].map((m) => m[1]).filter((i) => i !== 'meow_bars_flip').sort().join(',');
   assert.strictEqual(ids(playXml), ids(idleXml));
   assert.ok(playXml.includes('@+id/meow_bars_flip') && !idleXml.includes('meow_bars_flip'));
-  assert.ok(!/meow_arm/.test(ids(playXml)));
-  for (const id of ['meow_art', 'meow_title', 'meow_artist', 'meow_ly_prev', 'meow_ly_cur', 'meow_ly_next', 'meow_bar', 'meow_elapsed', 'meow_total', 'meow_prev', 'meow_play', 'meow_next', 'meow_root'])
+    for (const id of ['meow_art', 'meow_title', 'meow_artist', 'meow_ly_prev', 'meow_ly_cur', 'meow_ly_next', 'meow_bar', 'meow_elapsed', 'meow_total', 'meow_prev', 'meow_play', 'meow_next', 'meow_root'])
     assert.ok(playXml.includes('@+id/' + id), id);
 });
 test('music widget: at the smallest height the provider allows, the cover is big and the text column still fits', () => {
@@ -42,7 +47,7 @@ test('music widget: at the smallest height the provider allows, the cover is big
   const bar = num(/meow_bar"[^>]*layout_height="(\d+)dp"/, playXml) + (playXml.match(/meow_bar"[^>]*layout_marginTop="(\d+)dp"/) ? 1 : 0) * 0;
   const controls = num(/<FrameLayout android:layout_width="match_parent" android:layout_height="(\d+)dp"/, playXml);
   const topRow = minH - pad - bar - controls;
-  assert.ok(topRow >= 80, 'cover can be at least 80 dp at the minimum height, not 51: ' + topRow);
+  assert.ok(topRow >= 80, 'the record can be at least 80 dp at the minimum height (it was 84, but only because the text row forced it): ' + topRow);
   // text column: font line height is about 1.17 x the size
   const size = (id) => num(new RegExp('@\\+id/' + id + '"[^>]*textSize="(\\d+)sp"'), playXml);
   const lines = ['meow_title', 'meow_artist', 'meow_ly_prev', 'meow_ly_cur', 'meow_ly_next'].map(size);
@@ -62,9 +67,8 @@ test('music widget: the progress bar has a plain white thumb with no coloured ri
   assert.ok(6 < 14 / 2, 'the thumb stays inside the bitmap');
   assert.ok(/HEIGHT_DP = 14f/.test(b) && /meow_bar"[^>]*layout_height="14dp"/.test(playXml), 'bitmap and view heights agree');
 });
-test('music widget: the picker preview exists, is a PNG of the usual size, and the old record artwork is gone', () => {
+test('music widget: the picker preview exists and is a PNG of the usual size', () => {
   const png = _fsw.readFileSync(_pw.join(__dirname, '..', 'plugins', 'widgets', 'res', 'drawable-nodpi', 'meow_preview_music.png'));
   assert.strictEqual(png.slice(1, 4).toString(), 'PNG');
   assert.ok(png.readUInt32BE(16) === 1672 && png.readUInt32BE(20) === 941);
-  for (const f of ['meow_vinyl.png', 'meow_tonearm_play.png', 'meow_tonearm_rest.png']) assert.ok(!_fsw.existsSync(_pw.join(__dirname, '..', 'plugins', 'widgets', 'res', 'drawable-nodpi', f)), f + ' removed');
 });

@@ -1,5 +1,5 @@
 """Draws plugins/widgets/res/drawable-nodpi/meow_preview_music.png, the picture the launcher's widget picker shows for the Meow Music Player.
-It mirrors layout/meow_widget_music_play.xml (cover on the left, title / artist / lyrics on the right, bar and controls below, no border) using
+It mirrors layout/meow_widget_music_play.xml (title / artist / lyrics on the left, the vinyl record with a large cover and the tonearm on the right, bar and controls below, no border) using
 placeholder shapes instead of real text, so no song titles or lyrics are used. Usage: python3 tools/make_music_preview.py   (needs Pillow)"""
 import os
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
@@ -37,24 +37,31 @@ def main():
     d = ImageDraw.Draw(img)
     X = lambda v: cx + dp(v); Y = lambda v: cy + dp(v)
 
-    # cover: as large as the row allows (here 100 dp), rounded at 20 %
-    art = 100
-    cover = hgrad((dp(art), dp(art)), (255, 138, 91), (123, 47, 247))
+    # the vinyl record with the album cover (72 % of the record) and the tonearm, as large as the row allows (here 100 dp), on the right
+    rec = 100
+    res = os.path.join(os.path.dirname(OUT))
+    vinyl = Image.open(os.path.join(res, 'meow_vinyl.png')).convert('RGBA').resize((dp(rec), dp(rec)), Image.LANCZOS)
+    d_art = int(dp(rec) * 0.72)
+    cover = hgrad((d_art, d_art), (255, 138, 91), (123, 47, 247))
     cd = ImageDraw.Draw(cover)
-    cd.ellipse((dp(art) * 0.18, dp(art) * 0.18, dp(art) * 0.82, dp(art) * 0.82), outline=(255, 255, 255), width=dp(3))
-    cd.ellipse((dp(art) * 0.36, dp(art) * 0.36, dp(art) * 0.64, dp(art) * 0.64), fill=(255, 255, 255))
-    img.paste(cover, (X(14), Y(12)), rr_mask((dp(art), dp(art)), int(dp(art) * 0.2)))
+    cd.ellipse((d_art * 0.2, d_art * 0.2, d_art * 0.8, d_art * 0.8), outline=(255, 255, 255), width=dp(2.5))
+    cd.ellipse((d_art * 0.4, d_art * 0.4, d_art * 0.6, d_art * 0.6), fill=(255, 255, 255))
+    cm = Image.new('L', cover.size, 0); ImageDraw.Draw(cm).ellipse((0, 0, d_art - 1, d_art - 1), fill=255)
+    vinyl.paste(cover, ((dp(rec) - d_art) // 2, (dp(rec) - d_art) // 2), cm)
+    arm = Image.open(os.path.join(res, 'meow_tonearm_play.png')).convert('RGBA').resize((dp(rec), dp(rec)), Image.LANCZOS)
+    vinyl.alpha_composite(arm)
+    img.paste(vinyl, (X(312 - 14 - rec), Y(12)), vinyl)
 
-    # text column (skeleton bars)
-    tx = 14 + art + 14
+    # text column on the left (skeleton bars)
+    tx = 14
     def bar(x, y, w, h, fill): d.rounded_rectangle((X(x), Y(y), X(x + w), Y(y + h)), dp(h) // 2, fill=fill)
-    bar(tx, 18, 118, 14, (255, 255, 255))                      # title
-    bar(tx, 38, 78, 9, (169, 155, 245))                        # artist
-    bar(tx, 56, 150, 7, (59, 53, 92))                          # previous lyric
-    bar(tx, 69, 170, 11, (255, 255, 255)); bar(tx, 69, 68, 11, (197, 139, 255))   # current line, the sung part in violet
-    bar(tx, 86, 128, 7, (59, 53, 92))                          # next lyric
-    for i, hgt in enumerate((9, 16, 22, 13)):                  # equalizer
-        x = 312 - 14 - 26 + 3 + i * 6; bar(x, 18 + (22 - hgt) // 2 + 0, 3.5, hgt, lerp((124, 77, 255), (208, 112, 242), i / 3))
+    bar(tx, 18, 104, 14, (255, 255, 255))                      # title
+    bar(tx, 38, 70, 9, (169, 155, 245))                        # artist
+    bar(tx, 56, 120, 7, (59, 53, 92))                          # previous lyric
+    bar(tx, 69, 150, 11, (255, 255, 255)); bar(tx, 69, 60, 11, (197, 139, 255))   # current line, the sung part in violet
+    bar(tx, 86, 104, 7, (59, 53, 92))                          # next lyric
+    for i, hgt in enumerate((9, 16, 22, 13)):                  # equalizer, right of the title
+        x = 14 + 110 + 6 + i * 6; bar(x, 18 + (22 - hgt) // 2, 3.5, hgt, lerp((124, 77, 255), (208, 112, 242), i / 3))
 
     # progress bar: neutral track, violet fill, plain white thumb
     by, bh, bx0, bx1 = 124, 4, 14, 312 - 14

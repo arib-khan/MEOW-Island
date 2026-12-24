@@ -11,7 +11,8 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Paint
-import android.graphics.RectF
+import android.graphics.Matrix
+import android.graphics.Rect
 import android.graphics.BitmapShader
 import android.graphics.Shader
 import android.os.Handler
@@ -27,7 +28,7 @@ import android.view.View
 import android.widget.RemoteViews
 import androidx.core.app.NotificationManagerCompat
 
-/** Music player widget (large album cover, title, equalizer, live lyrics, progress and controls). All state comes from the existing MediaListener (media sessions); this adds no service and no audio access. */
+/** Music player widget (title, equalizer, live lyrics, a vinyl record with a large album cover and the tonearm, progress and controls). All state comes from the existing MediaListener (media sessions); this adds no service and no audio access. */
 class MeowMusicWidget : AppWidgetProvider() {
     override fun onUpdate(ctx: Context, m: AppWidgetManager, ids: IntArray) {
         val st = MeowMusic.state(ctx.applicationContext)
@@ -82,20 +83,48 @@ object MeowMusic {
         return MusicState(v, playing, s["canPrev"] == true, s["canNext"] == true, art, num("position", -1L), num("duration", 0L), num("posAt", 0L))
     }
 
-    /** The cover is drawn this many dp square; the layout shrinks it to fit when the widget is short (see meow_widget_music_*.xml). */
-    private const val ART_DP = 120f
-    /** Corner radius as a share of the side, so the rounding stays the same when the launcher scales the picture down. */
-    private const val ART_CORNER = 0.2f
+    /** The record is drawn this many dp square; the layout shrinks it to fit when the widget is short (see meow_widget_music_*.xml). */
+    const val RECORD_DP = 120f
+    /** The album cover's diameter as a share of the record (it was 0.61; the grooves and the rim stay visible around it). */
+    const val ART_SHARE = 0.72f
 
-    /** Album cover as a rounded square: centre-cropped to a square first, so a wide or tall cover is never squeezed. */
-    private fun rounded(src: Bitmap, size: Int): Bitmap {
-        val side = minOf(src.width, src.height)
-        val square = Bitmap.createBitmap(src, (src.width - side) / 2, (src.height - side) / 2, side, side)
-        val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-        val p = Paint(Paint.ANTI_ALIAS_FLAG)
-        p.shader = BitmapShader(Bitmap.createScaledBitmap(square, size, size, true), Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
-        val r = size * ART_CORNER
-        Canvas(out).drawRoundRect(RectF(0f, 0f, size.toFloat(), size.toFloat()), r, r, p)
+    private var recordKey = ""
+    private var recordBmp: Bitmap? = null
+
+    private fun drawable(ctx: Context, name: String): Bitmap? = BitmapFactory.decodeResource(ctx.resources, rid(ctx, "drawable", name))
+
+    /**
+     * Record, cover and tonearm composed into ONE bitmap, so they always line up exactly however far the launcher scales the picture down.
+     * The cover is centre-cropped to a circle on the record's label. With no cover the record's own label shows. The arm rests on the
+     * record while a track plays and is lifted away otherwise. The last result is kept, because the widget redraws every second but the
+     * picture only changes with the cover, the play state or the size.
+     */
+    @Synchronized private fun record(ctx: Context, artB64: String?, playing: Boolean, px: Int): Bitmap {
+        val key = "${artB64?.hashCode() ?: 0}|${artB64?.length ?: 0}|$playing|$px"
+        val hit = recordBmp
+        if (hit != null && recordKey == key) return hit
+        val out = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
+        val c = Canvas(out)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        val whole = Rect(0, 0, px, px)
+        drawable(ctx, "meow_vinyl")?.let { c.drawBitmap(it, null, whole, p) }
+        if (artB64 != null) {
+            try {
+                val raw = Base64.decode(artB64, Base64.DEFAULT)
+                val bm = BitmapFactory.decodeByteArray(raw, 0, raw.size)
+                if (bm != null) {
+                    val side = minOf(bm.width, bm.height)
+                    val square = Bitmap.createBitmap(bm, (bm.width - side) / 2, (bm.height - side) / 2, side, side)
+                    val d = Math.round(px * ART_SHARE)
+                    val sh = BitmapShader(Bitmap.createScaledBitmap(square, d, d, true), Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+                    sh.setLocalMatrix(Matrix().apply { setTranslate((px - d) / 2f, (px - d) / 2f) })
+                    val cp = Paint(Paint.ANTI_ALIAS_FLAG); cp.shader = sh
+                    c.drawCircle(px / 2f, px / 2f, d / 2f, cp)
+                }
+            } catch (e: Exception) { }
+        }
+        drawable(ctx, if (playing) "meow_tonearm_play" else "meow_tonearm_rest")?.let { c.drawBitmap(it, null, whole, p) }
+        recordKey = key; recordBmp = out
         return out
     }
 
@@ -163,16 +192,8 @@ object MeowMusic {
         v.setInt(rid(ctx, "id", "meow_next"), "setImageAlpha", if (sess && !s.canNext) 90 else 255)
         v.setOnClickPendingIntent(rid(ctx, "id", "meow_root"),
             PendingIntent.getActivity(ctx, 14, ctx.packageManager.getLaunchIntentForPackage(ctx.packageName) ?: Intent(), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
-        val art = rid(ctx, "id", "meow_art")
-        var shown = false
-        if (vw.showArt && s.art != null) {
-            try {
-                val raw = Base64.decode(s.art, Base64.DEFAULT)
-                val bm = BitmapFactory.decodeByteArray(raw, 0, raw.size)
-                if (bm != null) { v.setImageViewBitmap(art, rounded(bm, Math.round(ART_DP * ctx.resources.displayMetrics.density))); shown = true }
-            } catch (e: Exception) { }
-        }
-        if (!shown) v.setImageViewResource(art, rid(ctx, "drawable", "meow_art_placeholder"))   // no cover (or nothing playing): a rounded tile with a note, same size as a cover
+        val showCover = vw.showArt && s.art != null
+        v.setImageViewBitmap(rid(ctx, "id", "meow_art"), record(ctx, if (showCover) s.art else null, sess && s.playing, Math.round(RECORD_DP * ctx.resources.displayMetrics.density)))
         val bar = MusicProgress.hasProgress(sess, s.pos, s.dur)
         v.setViewVisibility(rid(ctx, "id", "meow_bar"), if (bar) View.VISIBLE else View.GONE)   // live streams / no session: no fake progress
         v.setViewVisibility(rid(ctx, "id", "meow_elapsed"), if (bar) View.VISIBLE else View.INVISIBLE)
