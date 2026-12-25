@@ -1,6 +1,6 @@
 // Bottom spacing and touch areas, Bluetooth permission and reconnect flow, and the always-available Photo Gallery entry.
 const _fs2 = require('fs'), _p2 = require('path');
-const rd = (...p) => _fs2.readFileSync(_p2.join(__dirname, '..', ...p), 'utf8');
+const rd = (...p) => _fs2.readFileSync(_p2.join(__dirname, '..', ...p), 'utf8').replace(/\r\n/g, '\n');
 
 test('ui: small buttons keep their look but get a touch area of at least 44', () => {
   const b = rd('src', 'components', 'Base.tsx');
