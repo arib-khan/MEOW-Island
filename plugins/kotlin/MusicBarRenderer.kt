@@ -2,14 +2,12 @@ package com.smartisland.app
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.RectF
-import android.graphics.Shader
 
 /**
- * Draws the music player widget's progress bar (rounded track, violet-to-pink fill, plain white thumb) into one bitmap, because
- * RemoteViews cannot draw a thumb. Uses only drawRoundRect / LinearGradient so the same code renders on the desktop shim
+ * Draws the music player widget's progress bar (rounded track, solid violet fill, plain white thumb) into one bitmap, because
+ * RemoteViews cannot draw a thumb. Uses only drawRoundRect so the same code renders on the desktop shim
  * (tests/shim) for pixel checks. The bitmap is made at the widget's real pixel width so nothing is stretched.
  */
 object MusicBarRenderer {
@@ -17,9 +15,8 @@ object MusicBarRenderer {
     /** Thumb radius and track thickness in dp. The thumb is smaller than the bar's height so it never touches the edge of its bitmap. */
     const val THUMB_DP = 6f
     const val TRACK_DP = 4f
-    private const val TRACK = 0xFF3A3852.toInt()
-    private const val FILL_A = 0xFF7C4DFF.toInt()
-    private const val FILL_B = 0xFFD070F2.toInt()
+    private const val TRACK = 0xFF3A3547.toInt()
+    private const val FILL = 0xFFBEA7FF.toInt()
     private const val WHITE = 0xFFFFFFFF.toInt()
 
     /** Thumb centre for [fraction] 0..1 inside a bar [w] px wide whose thumb radius is [r] px (the thumb never leaves the bar). */
@@ -37,7 +34,7 @@ object MusicBarRenderer {
         val tx = thumbX(fraction, w, r)
         if (tx > r + 0.5f) {
             val f = Paint(Paint.ANTI_ALIAS_FLAG)
-            f.shader = LinearGradient(r, 0f, w - r, 0f, intArrayOf(FILL_A, FILL_B), null, Shader.TileMode.CLAMP)
+            f.color = FILL
             c.drawRoundRect(RectF(r, cy - trackH / 2, tx, cy + trackH / 2), trackH / 2, trackH / 2, f)
         }
         val dot = Paint(Paint.ANTI_ALIAS_FLAG); dot.color = WHITE

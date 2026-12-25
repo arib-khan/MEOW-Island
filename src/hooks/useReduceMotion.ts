@@ -1,13 +1,29 @@
-import { useEffect, useState } from 'react';
+import { useSyncExternalStore } from 'react';
 import { AccessibilityInfo } from 'react-native';
 
-/** Honours the Android "remove animations" accessibility setting. */
+let reduced = true; // Don't animate before the system preference is known.
+const listeners = new Set<() => void>();
+let sub: { remove: () => void } | null = null;
+let revision = 0;
+function publish(value: boolean) {
+  if (reduced !== value) {
+    reduced = value;
+    listeners.forEach(notify => notify());
+  }
+}
+function subscribe(notify: () => void) {
+  listeners.add(notify);
+  if (!sub) {
+    const version = ++revision;
+    sub = AccessibilityInfo.addEventListener('reduceMotionChanged', value => { revision++; publish(value); });
+    AccessibilityInfo.isReduceMotionEnabled().then(value => { if (revision === version) publish(value); }).catch(() => {});
+  }
+  return () => {
+    listeners.delete(notify);
+    if (!listeners.size) { sub?.remove(); sub = null; revision++; }
+  };
+}
+/** One subscription for all the components, not one native listener per button. */
 export function useReduceMotion() {
-  const [r, setR] = useState(false);
-  useEffect(() => {
-    AccessibilityInfo.isReduceMotionEnabled().then(setR).catch(() => {});
-    const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', setR);
-    return () => sub.remove();
-  }, []);
-  return r;
+  return useSyncExternalStore(subscribe, () => reduced, () => true);
 }

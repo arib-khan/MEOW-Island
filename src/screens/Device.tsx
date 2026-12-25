@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { Alert, Pressable, Text, View } from 'react-native';
-import { colors, radius, spacing } from '../theme/tokens';
+import { Alert, Pressable, Text, View, useWindowDimensions } from 'react-native';
+import { radius, spacing } from '../theme/tokens';
+import { useTheme } from '../theme/theme';
 import { dev, deviceAvailable } from '../native';
 import { useDevice } from '../device';
 import { SCREENS } from '../core/device';
@@ -13,12 +14,13 @@ import { useNav } from '../nav';
 
 /** Icon-over-label action button (three fit in a row without truncating). */
 function ActionTile({ icon, label, onPress, disabled, danger }: { icon: IconName; label: string; onPress: () => void; disabled?: boolean; danger?: boolean }) {
+  const { colors } = useTheme();
   const c = danger ? colors.error : colors.primary;
   return (
     <PressableScale accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !!disabled }} disabled={disabled} onPress={onPress}
       style={{ flex: 1, minHeight: 68, borderRadius: radius.md, backgroundColor: danger ? colors.errorSoft : colors.elevated, borderWidth: 1, borderColor: danger ? colors.error : colors.border, alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 4 }}>
       <Icon name={icon} size={20} color={c} />
-      <Text numberOfLines={1} style={{ color: c, fontSize: 12, fontWeight: '700' }}>{label}</Text>
+      <Text style={{ textAlign: 'center', color: c, fontSize: 12, fontWeight: '700' }}>{label}</Text>
     </PressableScale>
   );
 }
@@ -27,13 +29,17 @@ const SCREEN_ICON: Record<number, IconName> = { 0: 'clock', 1: 'steps', 2: 'musi
 
 /** The "Meow Island Device" tab: pair the ESP32 display, see its connection, choose its screen, set its Wi-Fi. All native calls are unchanged. */
 export default function Device() {
+  const { colors } = useTheme();
+  const { fontScale, width } = useWindowDimensions();
+  const compact = width < 350 || fontScale > 1.3;
   const { state: d, found, ready, refresh, scan, reconnect, ensurePermission } = useDevice();
   const { go } = useNav();
   const [busy, setBusy] = useState('');
   const [note, setNote] = useState('');
   const [showLog, setShowLog] = useState(false);
+  const [showHelp, setShowHelp] = useState(false);
 
-  const header = <AppHeader icon="bluetooth" title="Meow Island Device" subtitle="Connect your ESP32 display" />;
+  const header = <AppHeader icon="bluetooth" title="Device" subtitle="Meow Island display" />;
   if (!deviceAvailable) return <ScreenContainer header={header}><GlassCard><T.Title>Needs the latest build</T.Title><T.Caption>This APK was built before the device feature was added. Run the prebuild again and rebuild the app.</T.Caption></GlassCard></ScreenContainer>;
   if (!ready) return <ScreenContainer header={header}><LoadingState label="Loading…" /></ScreenContainer>;
 
@@ -51,8 +57,8 @@ export default function Device() {
       <FadeIn>
         {d.paired ? (
           <DeviceStatusCard d={d}>
-            {!!stateHint && <T.Caption style={{ textAlign: 'center', marginTop: spacing.md }}>{stateHint}</T.Caption>}
-            <View style={{ flexDirection: 'row', gap: spacing.sm, marginTop: spacing.lg, alignSelf: 'stretch' }}>
+            {!!stateHint && <T.Caption style={{ marginTop: spacing.md }}>{stateHint}</T.Caption>}
+            <View style={{ flexDirection: compact ? 'column' : 'row', gap: spacing.sm, marginTop: spacing.lg, alignSelf: 'stretch' }}>
               {needsReconnect
                 ? <ActionTile icon="refresh" label="Reconnect" disabled={busy === 'reconnect'} onPress={() => act('reconnect', async () => { await reconnect(); })} />
                 : <ActionTile icon="unlink" label="Disconnect" disabled={busy === 'disc'} onPress={() => act('disc', async () => dev.disconnect())} />}
@@ -61,7 +67,7 @@ export default function Device() {
             </View>
           </DeviceStatusCard>
         ) : (
-          <DeviceStatusCard d={d}><T.Caption style={{ textAlign: 'center', marginTop: spacing.md }}>Pair the Meow Island display to see your clock, steps and music on it.</T.Caption></DeviceStatusCard>
+          <DeviceStatusCard d={d}><T.Caption style={{ marginTop: spacing.md }}>Pair the Meow Island display to see your clock, steps and music on it.</T.Caption></DeviceStatusCard>
         )}
       </FadeIn>
       {!!d.error && <ErrorState text={d.error} />}
@@ -95,10 +101,10 @@ export default function Device() {
                 const on = d.screen === sc.id;
                 return (
                   <PressableScale key={sc.id} accessibilityRole="radio" accessibilityLabel={sc.name} accessibilityState={{ selected: on, disabled: !d.ready }} disabled={!d.ready} onPress={() => act('screen', () => dev.setScreen(sc.id))}
-                    style={{ width: '31.5%', flexGrow: 1, minHeight: 84, borderRadius: radius.lg, alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: on ? colors.primarySoft : colors.elevated, borderWidth: 1.5, borderColor: on ? colors.primary : colors.border }}>
+                    style={{ width: compact ? '46%' : '31%', flexGrow: 1, minHeight: 84, borderRadius: radius.lg, alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: on ? colors.primarySoft : colors.elevated, borderWidth: 1.5, borderColor: on ? colors.primary : colors.border }}>
                     <View style={{ position: 'absolute', top: 8, right: 8 }}><Checkbox checked={on} size={18} /></View>
                     <Icon name={SCREEN_ICON[sc.id]} size={24} color={on ? colors.primary : colors.textMuted} />
-                    <Text numberOfLines={1} style={{ color: on ? colors.text : colors.textMuted, fontWeight: '700', fontSize: 12 }}>{sc.name}</Text>
+                    <Text style={{ textAlign: 'center', color: on ? colors.text : colors.textMuted, fontWeight: '700', fontSize: 12 }}>{sc.name}</Text>
                   </PressableScale>
                 );
               })}
@@ -125,8 +131,8 @@ export default function Device() {
       {d.paired && <WifiCard d={d} act={act} busy={busy} />}
 
       <GlassCard>
-        <T.Title>Good to know</T.Title>
-        {['The display has no touch: music shows what is playing but you control playback on the phone.', 'If the phone is away, the display keeps its clock and shows “Phone offline” on the other screens. It reconnects by itself.', 'Lost or sold a phone? Hold the display’s BOOT button 3 seconds to allow a new phone, or 10 seconds to erase all pairing and Wi-Fi.', 'If pairing fails after unpairing, remove the old “MeowIsland-…” entry in Android Bluetooth settings first.'].map((t) => (
+        <PressableScale accessibilityRole="button" accessibilityLabel="Device help" accessibilityState={{ expanded: showHelp }} onPress={() => setShowHelp(v => !v)} style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: spacing.md }}><Icon name="info" color={colors.primary} size={20} /><T.Title style={{ flex: 1 }}>Device help</T.Title><Icon name="right" color={colors.textMuted} /></PressableScale>
+        {showHelp && ['The display has no touch: music shows what is playing but you control playback on the phone.', 'If the phone is away, the display keeps its clock and shows “Phone offline” on the other screens. It reconnects by itself.', 'Lost or sold a phone? Hold the display’s BOOT button 3 seconds to allow a new phone, or 10 seconds to erase all pairing and Wi-Fi.', 'If pairing fails after unpairing, remove the old “MeowIsland-…” entry in Android Bluetooth settings first.'].map((t) => (
           <View key={t} style={{ flexDirection: 'row', gap: spacing.sm, marginTop: spacing.sm }}><Icon name="info" size={16} color={colors.primary} /><T.Caption style={{ flex: 1 }}>{t}</T.Caption></View>
         ))}
       </GlassCard>

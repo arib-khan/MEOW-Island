@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { FlatList, Text, View } from 'react-native';
-import { colors, radius, spacing } from '../theme/tokens';
+import { radius, spacing } from '../theme/tokens';
+import { useTheme } from '../theme/theme';
 import { useConfig } from '../config';
 import { useInstalledApps } from '../hooks/useInstalledApps';
 import { useNav } from '../nav';
@@ -13,6 +14,7 @@ const CATS: { k: Cat; label: string }[] = [{ k: 'all', label: 'All' }, { k: 'soc
 
 /** Pick installed apps to give a daily limit. Already-monitored apps are shown checked and locked. */
 export default function MonitoredApps() {
+  const { colors } = useTheme();
   const { cfg, update } = useConfig();
   const { back } = useNav();
   const { apps, error } = useInstalledApps();
@@ -38,7 +40,7 @@ export default function MonitoredApps() {
       <View style={{ flexDirection: 'row', alignItems: 'center' }}>
         <View style={{ flex: 1 }}><TextField value={q} onChangeText={setQ} placeholder="Search apps…" autoCorrect={false} accessibilityLabel="Search apps" /></View>
       </View>
-      <ChipRow items={CATS} value={cat} onChange={setCat} />
+      <ChipRow<Cat> items={CATS} value={cat} onChange={setCat} />
       {error ? <ErrorState text={error} /> : apps === null ? <LoadingState label="Loading installed apps…" /> : (
         <FlatList data={list} keyExtractor={(a) => a.pkg} keyboardShouldPersistTaps="handled" initialNumToRender={14} windowSize={7} style={{ flex: 1 }} showsVerticalScrollIndicator={false}
           ListEmptyComponent={<EmptyState icon="search" title="No match" hint={cat === 'all' ? 'Try a different name.' : 'No apps in this category. Categories are estimated from well-known app names; try “All”.'} />}

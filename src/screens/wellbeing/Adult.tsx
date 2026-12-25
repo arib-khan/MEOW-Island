@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Alert, Pressable, Text, View } from 'react-native';
-import { colors, radius, spacing } from '../../theme/tokens';
+import { radius, spacing } from '../../theme/tokens';
+import { useTheme } from '../../theme/theme';
 import { wb } from '../../native';
 import { useWellbeing } from '../../wellbeing';
 import { DEFAULT_BLOCKLIST_URL, isHttps, isIp, normalizeDomain } from '../../core/wellbeing';
@@ -9,6 +10,7 @@ import { StateRow, useWbActions, WbPage } from './shared';
 
 /** Adult website filter: local DNS-only VPN, blocklist, allow/block lists and upstream DNS. Behaviour unchanged. */
 export default function Adult() {
+  const { colors } = useTheme();
   const { adult, adultStatus, setAdult, refresh } = useWellbeing();
   const a = useWbActions();
   const [allowTxt, setAllowTxt] = useState(''); const [blockTxt, setBlockTxt] = useState('');

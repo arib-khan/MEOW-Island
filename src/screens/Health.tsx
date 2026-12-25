@@ -1,8 +1,12 @@
 import React, { useMemo, useState } from 'react';
-import { Alert, Linking, PermissionsAndroid, Platform, Text, View } from 'react-native';
+import { Alert, Linking, PermissionsAndroid, Platform, RefreshControl, Text, View, useWindowDimensions } from 'react-native';
 import * as Notifications from 'expo-notifications';
-import { colors, radius, spacing, typography } from '../theme/tokens';
+import { radius, spacing, typography } from '../theme/tokens';
+import { useTheme } from '../theme/theme';
 import { native } from '../native';
+import { activitySeries } from '../core/activitySeries';
+import { ActivityChart } from '../components/ActivityChart';
+import { useNav } from '../nav';
 import { useHealth } from '../health';
 import { dayStatus, fmt, pct, ymd } from '../core/health';
 import { AppHeader, ChipRow, EmptyState, ErrorState, FadeIn, FeatureToggle, GhostDangerButton, GlassCard, Icon, LoadingState, PrimaryButton, ScreenContainer, SegmentedControl, StepperRow, StepProgressRing, T } from '../components';
@@ -13,6 +17,7 @@ type TabKey = 'activity' | 'goals' | 'history';
 const WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 function StatTile({ icon, value, label }: { icon: 'target' | 'steps' | 'flame'; value: string; label: string }) {
+  const { colors } = useTheme();
   return (
     <View style={{ flex: 1, backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, padding: spacing.md, alignItems: 'center', gap: 4 }}>
       <Icon name={icon} size={20} color={colors.primary} />
@@ -23,8 +28,13 @@ function StatTile({ icon, value, label }: { icon: 'target' | 'steps' | 'flame'; 
 }
 
 export default function Health() {
+  const { colors } = useTheme();
   const { cfg, snap, update, clearData, refresh } = useHealth();
-  const [tab, setTab] = useState<TabKey>('activity');
+  const { route } = useNav();
+  const { width, fontScale } = useWindowDimensions();
+  const [tab, setTab] = useState<TabKey>(route === 'health/goals' ? 'goals' : 'activity');
+  const [range, setRange] = useState<'7' | '30'>('7');
+  const [refreshing, setRefreshing] = useState(false);
   const [busy, setBusy] = useState(false);
 
   /** Explains first, then asks for the one runtime permission the step sensor needs. Nothing is requested before this. */
@@ -66,10 +76,10 @@ export default function Health() {
       const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (6 - i));
       const key = ymd(d); const today = i === 6;
       const rec = snap?.days?.[key];
-      return { key, label: WD[d.getDay()], today, steps: today ? steps : rec?.s ?? 0, has: today ? !!snap?.hasToday : !!rec, hit: today ? goalOn && steps >= goal : dayStatus(rec) === 'complete' };
+      return { key, label: WD[d.getDay()], today, steps: today ? steps : rec?.s ?? 0, has: today ? !!snap?.hasToday && snap.day === key : !!rec, hit: today ? !!snap?.hasToday && snap.day === key && goalOn && steps >= goal : dayStatus(rec) === 'complete' };
     });
   }, [snap, steps, goal, goalOn]);
-  const weekMax = Math.max(1, goal, ...week.map((x) => x.steps));
+  const series = useMemo(() => activitySeries(new Date(), Number(range), snap?.days ?? {}, snap ?? undefined), [snap, range]);
   const goalsMet = week.filter((x) => x.hit).length;
 
   const ring = () => {
@@ -77,15 +87,15 @@ export default function Health() {
     if (!snap) return <LoadingState label="Reading sensor…" />;
     if (st && !st.counter && !st.detector) return <ErrorState text="This phone has no step sensor, so steps cannot be tracked." />;
     if (st && !st.permission) return <View><ErrorState text="Physical activity permission is required to count steps." /><View style={{ alignSelf: 'flex-start', marginTop: spacing.sm }}><PrimaryButton small title="Grant permission" onPress={async () => { if (await needsSensorConsent()) update({}); }} /></View></View>;
-    if (!snap.hasToday) return <EmptyState icon="steps" title="Waiting for the first reading" hint="Steps taken before tracking started are never guessed." />;
+    if (!snap.hasToday || snap.day !== ymd(new Date())) return <EmptyState icon="steps" title="Waiting for the first reading" hint="Steps taken before tracking started are never guessed." />;
     return (
       <View style={{ alignItems: 'center' }}>
-        <StepProgressRing value={goalOn ? pct(steps, goal) / 100 : 0} size={216} stroke={16}>
+        {goalOn ? <StepProgressRing label={`${fmt(steps)} steps today`} value={pct(steps, goal) / 100} size={Math.max(144, Math.min(192, width - 100))} stroke={16}>
           <Icon name="steps" size={22} color={colors.primary} />
-          <Text accessibilityLabel={`${fmt(steps)} steps today`} style={[typography.display, { color: colors.text, fontSize: 40 }]}>{fmt(steps)}</Text>
+          <Text accessibilityLabel={`${fmt(steps)} steps today`} style={[typography.display, { color: colors.text, fontSize: 36 }]}>{fmt(steps)}</Text>
           <T.Caption>steps today</T.Caption>
-        </StepProgressRing>
-        <T.Body style={{ marginTop: spacing.md, color: colors.textMuted }}>{goalOn ? (steps >= goal ? 'Goal reached today 😺' : `${pct(steps, goal)}% of ${fmt(goal)} steps`) : 'Turn on the daily step goal (Goals tab) to see progress'}</T.Body>
+        </StepProgressRing> : <View style={{ alignItems: 'center', paddingVertical: spacing.lg }}><Icon name="steps" size={24} color={colors.primary} /><Text accessibilityLabel={`${fmt(steps)} steps today`} style={[typography.display, { color: colors.text }]}>{fmt(steps)}</Text><T.Caption>steps today</T.Caption></View>}
+        <T.Body style={{ marginTop: spacing.md, color: colors.textMuted }}>{goalOn ? (steps >= goal ? 'Goal reached today' : `${pct(steps, goal)}% of ${fmt(goal)} steps`) : 'Turn on the daily step goal (Goals tab) to see progress'}</T.Body>
         {snap.partial && <T.Caption style={{ marginTop: spacing.xs, textAlign: 'center' }}>Tracking began part-way through today, so earlier steps are not included.</T.Caption>}
         {st && !st.counter && st.detector && <T.Caption style={{ marginTop: spacing.xs, textAlign: 'center' }}>This phone only has a step detector: steps are counted only while Meow Island is running.</T.Caption>}
       </View>
@@ -93,15 +103,15 @@ export default function Health() {
   };
 
   return (
-    <ScreenContainer header={<AppHeader icon="heart" title="Health & Wellness" subtitle="Steps, goals and daily activity" />}>
-      <SegmentedControl style={{ marginBottom: spacing.md }} value={tab} onChange={setTab} items={[{ k: 'activity', label: 'Activity' }, { k: 'goals', label: 'Goals' }, { k: 'history', label: 'History' }]} />
+    <ScreenContainer header={<AppHeader title="Health" subtitle="Activity, goals and history" />} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); try { await refresh(); } finally { setRefreshing(false); } }} tintColor={colors.primary} colors={[colors.primary]} />}>
+      <SegmentedControl<TabKey> style={{ marginBottom: spacing.md }} value={tab} onChange={setTab} items={[{ k: 'activity', label: 'Activity' }, { k: 'goals', label: 'Goals' }, { k: 'history', label: 'History' }]} />
 
       {tab === 'activity' && (
         <View>
           <FadeIn><GlassCard elevated style={{ paddingVertical: spacing.xl }}>{ring()}</GlassCard></FadeIn>
-          {cfg.stepCounter && snap?.hasToday && (
+          {cfg.stepCounter && snap?.hasToday && snap.day === ymd(new Date()) && (
             <FadeIn index={1}>
-              <View style={{ flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.md }}>
+              <View style={{ flexDirection: fontScale > 1.3 || width < 350 ? 'column' : 'row', gap: spacing.sm, marginBottom: spacing.md }}>
                 <StatTile icon="steps" value={goalOn ? fmt(Math.max(0, goal - steps)) : '—'} label="Steps to goal" />
                 <StatTile icon="target" value={goalOn ? `${pct(steps, goal)}%` : '—'} label="Of daily goal" />
                 <StatTile icon="flame" value={`${goalsMet}/7`} label="Goals met this week" />
@@ -111,18 +121,11 @@ export default function Health() {
           {cfg.stepCounter && (
             <FadeIn index={2}>
               <GlassCard>
-                <T.Title>Weekly activity</T.Title>
-                {!snap ? <LoadingState /> : (
-                  <View style={{ flexDirection: 'row', alignItems: 'flex-end', height: 130, marginTop: spacing.md, gap: spacing.sm }}>
-                    {week.map((d) => (
-                      <View key={d.key} accessibilityLabel={`${d.label}: ${d.has ? fmt(d.steps) + ' steps' : 'no data'}`} style={{ flex: 1, alignItems: 'center', justifyContent: 'flex-end', height: 130 }}>
-                        <View style={{ width: '100%', height: Math.max(4, (d.steps / weekMax) * 92), borderRadius: 6, backgroundColor: !d.has ? colors.border : d.hit ? colors.primary : colors.secondary, opacity: d.has ? 1 : 0.5 }} />
-                        <Text style={{ color: d.today ? colors.primary : colors.textMuted, fontSize: 11, fontWeight: d.today ? '800' : '500', marginTop: 6 }}>{d.label}</Text>
-                      </View>
-                    ))}
-                  </View>
-                )}
-                <T.Caption style={{ marginTop: spacing.sm }}>Bars show steps recorded each day. Days without a recording stay grey; nothing is estimated.</T.Caption>
+                <T.Title>Step trends</T.Title>
+                <T.Caption style={{ marginTop: spacing.xs }}>Recorded on this phone · daily totals</T.Caption>
+                <SegmentedControl<'7' | '30'> value={range} onChange={setRange} items={[{ k: '7', label: '7 days' }, { k: '30', label: '30 days' }]} style={{ marginTop: spacing.md }} />
+                {!snap ? <LoadingState label="Reading activity…" /> : <ActivityChart points={series} unit="steps" format={fmt} floor={1000} />}
+                <T.Caption style={{ marginTop: spacing.sm }}>Tap a day to inspect its reading. Missing days are not treated as zero.</T.Caption>
               </GlassCard>
             </FadeIn>
           )}

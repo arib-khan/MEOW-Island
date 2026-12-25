@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, AppState, Image, Pressable, Text, View, useWindowDimensions } from 'react-native';
-import { Btn, C, Card, Chip, ErrorBox, H, Sub, Toggle } from '../ui';
+import { Btn, Card, Chip, ErrorBox, H, Sub, Toggle } from '../ui';
+import { layout, spacing } from '../theme/tokens';
+import { useLegacyColors } from '../theme/theme';
 import { dev, devEvents, devx, deviceExtrasAvailable } from '../native';
 import { useDevice } from '../device';
 import { FITS, INTERVALS, Library, QUALITIES, addSummary, intervalLabel, loopLabel, photoBadge, sendSeconds, sizeLabel, storageLine } from '../core/gallery';
@@ -8,6 +10,7 @@ import { FITS, INTERVALS, Library, QUALITIES, addSummary, intervalLabel, loopLab
 type Busy = '' | 'adding' | 'compressing';
 
 function Seg({ label, options, value, onChange, disabled }: { label: string; options: [string, any][]; value: any; onChange: (v: any) => void; disabled?: boolean }) {
+  const C = useLegacyColors();
   return (
     <View style={{ marginTop: 12 }}>
       <Text style={{ color: C.sub, fontSize: 12, marginBottom: 6 }}>{label}</Text>
@@ -24,6 +27,7 @@ function Seg({ label, options, value, onChange, disabled }: { label: string; opt
 }
 
 function Tool({ label, text, onPress, disabled }: { label: string; text: string; onPress: () => void; disabled?: boolean }) {
+  const C = useLegacyColors();
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled} onPress={onPress} hitSlop={4}
       style={{ minWidth: 40, minHeight: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 10, backgroundColor: C.card, opacity: disabled ? 0.35 : 1 }}>
@@ -38,6 +42,7 @@ function Tool({ label, text, onPress, disabled }: { label: string; text: string;
  * the existing Bluetooth link.
  */
 export default function Gallery({ back }: { back: () => void }) {
+  const C = useLegacyColors();
   const { state: d } = useDevice();
   const { width } = useWindowDimensions();
   const [lib, setLib] = useState<Library | null>(null);
@@ -94,7 +99,7 @@ export default function Gallery({ back }: { back: () => void }) {
   const st = lib?.settings; const tr = lib?.transfer; const sending = tr?.state === 'sending';
   const hasGallery = !!lib?.device.hasGallery; const oldFw = !!lib && lib.connected && !hasGallery;
   const missing = photos.filter((p) => !p.onDevice).length;
-  const cell = Math.max(80, Math.floor((width - 72 - 16) / 3)); const cellH = Math.round((cell * 4) / 3);
+  const cell = Math.max(80, Math.floor((Math.min(width, layout.maxContentWidth) - 2 * layout.headerGutter - 2 * spacing.lg - 16) / 3)); const cellH = Math.round((cell * 4) / 3);
   const avg = photos.length ? Math.round((lib?.totalBytes ?? 0) / photos.length) : 0;
   const full = photos.length >= (lib?.max ?? 24);
 

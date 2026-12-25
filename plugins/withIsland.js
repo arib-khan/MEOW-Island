@@ -105,9 +105,14 @@ module.exports = (config) => {
     const styles = c.modResults.resources.style || [];
     const app = styles.find((x) => x.$ && x.$.name === 'AppTheme');
     if (app) {
-      app.item = (app.item || []).filter((i) => i.$.name !== 'android:windowBackground');
+      // RN's Appearance API already supports AppCompat DayNight; no additional Expo module needed.
+      app.$.parent = 'Theme.AppCompat.DayNight.NoActionBar';
+      app.item = (app.item || []).filter((i) => !['android:windowBackground', 'android:textColor', 'android:statusBarColor'].includes(i.$.name));
+      app.item.push({ $: { name: 'android:statusBarColor' }, _: '#121119' });
       app.item.push({ $: { name: 'android:windowBackground' }, _: '@drawable/meow_splash' });
     }
+    const input = styles.find((x) => x.$ && x.$.name === 'ResetEditText');
+    if (input) input.item = (input.item || []).filter(i => !['android:textColor', 'android:textColorHint'].includes(i.$.name));
     return c;
   });
   config = withDangerousMod(config, ['android', (c) => {

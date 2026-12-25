@@ -1,6 +1,7 @@
 import React, { memo, useEffect, useRef } from 'react';
 import { Animated, Easing, Text, TextInput, View } from 'react-native';
-import { colors, radius, spacing, typography } from '../theme/tokens';
+import { radius, spacing, typography } from '../theme/tokens';
+import { useTheme } from '../theme/theme';
 import { Icon } from './Icon';
 import { PressableScale } from './motion';
 import { useReduceMotion } from '../hooks/useReduceMotion';
@@ -18,6 +19,7 @@ export const dayLabel = (ts: number) => {
 };
 
 export const DayDivider = memo(function DayDivider({ ts }: { ts: number }) {
+  const { colors } = useTheme();
   return <Text style={[typography.micro, { color: colors.textMuted, textAlign: 'center', marginVertical: spacing.md }]}>{dayLabel(ts)}</Text>;
 });
 
@@ -25,6 +27,7 @@ type BubbleProps = { role: 'user' | 'assistant'; text: string; ts?: number; safe
 
 /** One chat message. Text is selectable (long-press to copy). Memoised so a streaming reply re-renders only its own bubble. */
 export const MessageBubble = memo(function MessageBubble({ role, text, ts, safety }: BubbleProps) {
+  const { colors } = useTheme();
   const mine = role === 'user';
   return (
     <View style={{ alignItems: mine ? 'flex-end' : 'flex-start', marginVertical: spacing.xs }}>
@@ -43,7 +46,7 @@ export const MessageBubble = memo(function MessageBubble({ role, text, ts, safet
           </View>
         )}
         <Text selectable style={[typography.body, { color: mine ? colors.onPrimary : colors.text }]}>{text}</Text>
-        {ts ? <Text style={[typography.micro, { marginTop: 4, alignSelf: 'flex-end', color: mine ? 'rgba(26,17,40,0.62)' : colors.textMuted }]}>{clockTime(ts)}</Text> : null}
+        {ts ? <Text style={[typography.micro, { marginTop: 4, alignSelf: 'flex-end', color: mine ? colors.onPrimary : colors.textMuted }]}>{clockTime(ts)}</Text> : null}
       </View>
     </View>
   );
@@ -51,6 +54,7 @@ export const MessageBubble = memo(function MessageBubble({ role, text, ts, safet
 
 /** Three pulsing dots in an assistant bubble: shown while the model wakes up or has not produced its first words yet. */
 export function TypingIndicator({ label }: { label?: string }) {
+  const { colors } = useTheme();
   const reduce = useReduceMotion();
   const v = useRef([0, 1, 2].map(() => new Animated.Value(0.3))).current;
   useEffect(() => {
@@ -77,6 +81,7 @@ export function TypingIndicator({ label }: { label?: string }) {
 
 /** Message box with a send button that turns into a stop button while a reply is being written. */
 export function ChatInput({ value, onChange, onSend, onStop, generating, disabled }: { value: string; onChange: (t: string) => void; onSend: () => void; onStop: () => void; generating: boolean; disabled?: boolean }) {
+  const { colors } = useTheme();
   const can = !!value.trim() && !generating && !disabled;
   const near = value.length > LIMITS.maxInputChars - 80;
   return (
@@ -87,7 +92,7 @@ export function ChatInput({ value, onChange, onSend, onStop, generating, disable
           value={value} onChangeText={onChange} multiline maxLength={LIMITS.maxInputChars} editable={!disabled} blurOnSubmit={false}
           style={{ flex: 1, maxHeight: 120, minHeight: 48, color: colors.text, backgroundColor: colors.elevated, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, paddingHorizontal: spacing.md, paddingTop: 13, paddingBottom: 13, fontSize: 15 }} />
         {generating
-          ? <PressableScale accessibilityRole="button" accessibilityLabel="Stop reply" onPress={onStop} style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' }}><Icon name="stop" size={18} color="#2A0A12" /></PressableScale>
+          ? <PressableScale accessibilityRole="button" accessibilityLabel="Stop reply" onPress={onStop} style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: colors.error, alignItems: 'center', justifyContent: 'center' }}><Icon name="stop" size={18} color={colors.onError} /></PressableScale>
           : <PressableScale accessibilityRole="button" accessibilityLabel="Send message" accessibilityState={{ disabled: !can }} disabled={!can} onPress={onSend} style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: can ? colors.primary : colors.elevated, borderWidth: can ? 0 : 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' }}><Icon name="send" size={20} color={can ? colors.onPrimary : colors.textMuted} /></PressableScale>}
       </View>
       {near && <Text style={[typography.micro, { color: colors.textMuted, textAlign: 'right', marginTop: 4 }]}>{value.length}/{LIMITS.maxInputChars}</Text>}

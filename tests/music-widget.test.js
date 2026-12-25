@@ -9,7 +9,7 @@ test('music widget: the card has no border and no glow', () => {
   const bg = R('drawable', 'meow_music_bg.xml');
   assert.ok(!/<stroke/.test(bg), 'no stroke');
   assert.ok(!/7C4DFF|8B5CFF|CC8B5CFF|247C4DFF/i.test(bg), 'no violet outline colours left');
-  assert.ok(/<corners android:radius="28dp"/.test(bg) && /<gradient/.test(bg));
+  assert.ok(/<corners android:radius="16dp"/.test(bg) && /<solid/.test(bg) && !/<gradient/.test(bg));
   assert.ok(!/layer-list/.test(bg), 'a single shape: nothing is stacked to fake a glow');
 });
 test('music widget: the vinyl record stays, with a larger album cover, and it scales down with the widget', () => {
@@ -57,8 +57,8 @@ test('music widget: at the smallest height the provider allows, the cover is big
 });
 test('music widget: controls have no outline circles at rest and generous touch areas', () => {
   assert.ok(/state_pressed="true"/.test(R('drawable', 'meow_btn_bg.xml')) && /#00FFFFFF/.test(R('drawable', 'meow_btn_bg.xml')) && !/<stroke/.test(R('drawable', 'meow_btn_bg.xml')));
-  for (const id of ['meow_prev', 'meow_next']) assert.ok(new RegExp('@\\+id/' + id + '"[^>]*layout_width="44dp" android:layout_height="38dp"').test(playXml), id + ' is 44 x 38 dp');
-  assert.ok(/@\+id\/meow_play"[^>]*layout_width="38dp" android:layout_height="38dp"/.test(playXml));
+  for (const id of ['meow_prev', 'meow_next']) assert.ok(new RegExp('@\\+id/' + id + '"[^>]*layout_width="44dp" android:layout_height="44dp"').test(playXml), id + ' is 44 x 44 dp');
+  assert.ok(/@\+id\/meow_play"[^>]*layout_width="44dp" android:layout_height="44dp"/.test(playXml));
   assert.ok(/textAlignment="textStart"/.test(playXml) && /textDirection="firstStrong"/.test(playXml), 'text follows its own script\u2019s direction (Urdu stays right-to-left)');
 });
 test('music widget: the progress bar has a plain white thumb with no coloured ring', () => {

@@ -2,7 +2,8 @@ import React, { createContext, useCallback, useContext, useEffect, useRef, useSt
 import { Alert, AppState, Modal, Text, TextInput, View } from 'react-native';
 import { AdultStatus, ShortsStatus, wb, wbEvents, wellbeingAvailable } from './native';
 import { AdultConfig, DayRec, DEFAULT_ADULT, DEFAULT_SHORTS, mergeAdult, mergeShorts, parseDays, ShortsConfig } from './core/wellbeing';
-import { Btn, C, Sub } from './ui';
+import { Btn, Sub } from './ui';
+import { useLegacyColors } from './theme/theme';
 
 type Ctx = {
   ready: boolean; shorts: ShortsConfig; adult: AdultConfig; status: ShortsStatus | null; adultStatus: AdultStatus | null; days: Record<string, DayRec>;
@@ -83,6 +84,7 @@ export function WellbeingProvider({ children }: { children: React.ReactNode }) {
 }
 
 function PinModal({ req, close }: { req: { msg?: string } | null; close: (p: string | null) => void }) {
+  const C = useLegacyColors();
   const [v, setV] = useState('');
   useEffect(() => { if (req) setV(''); }, [req]);
   return (

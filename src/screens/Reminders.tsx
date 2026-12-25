@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, View } from 'react-native';
 import * as Notifications from 'expo-notifications';
-import { colors, layout, radius, spacing } from '../theme/tokens';
+import { layout, radius, spacing } from '../theme/tokens';
+import { useTheme } from '../theme/theme';
 import { deleteReminder, completeReminder, listCompletedReminders, listReminders, Reminder } from '../core/db';
 import { cancelReminder, scheduleReminder } from '../core/reminders';
 import { cancelTimer, startTimer } from '../core/timers';
@@ -13,6 +14,7 @@ type Filter = 'all' | 'notes' | 'timers' | 'done';
 const clock = (ms: number) => { const t = Math.max(0, Math.floor(ms / 1000)); const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), x = t % 60; const p = (n: number) => String(n).padStart(2, '0'); return h ? `${h}:${p(m)}:${p(x)}` : `${p(m)}:${p(x)}`; };
 
 export default function Reminders() {
+  const { colors } = useTheme();
   const [items, setItems] = useState<Reminder[] | null>(null);
   const [done, setDone] = useState<Reminder[]>([]);
   const [timers, setTimers] = useState<TimerInfo[]>([]);
@@ -80,30 +82,26 @@ export default function Reminders() {
   if (filter === 'done') done.forEach((r) => rows.push({ key: 'd' + r.id, at: -r.at, node: <ReminderCard title={r.text} when={fmtWhen(r.at)} repeat={r.repeat} done onDelete={async () => { await deleteReminder(r.id); load(); }} /> }));
   rows.sort((a, b) => a.at - b.at);
 
-  const empty = filter === 'timers' ? { t: 'No timers running', h: 'Tap + to start one. The island shows the time left while it is running.' }
+  const empty = filter === 'timers' ? { t: 'No timers running', h: 'Choose New reminder to start one. The island shows the time left while it is running.' }
     : filter === 'done' ? { t: 'Nothing completed yet', h: 'Reminders you tick off appear here.' }
-    : filter === 'notes' ? { t: 'No reminders yet', h: 'Tap + to schedule one. It will notify you and expand the island.' }
-    : { t: 'All clear', h: 'No reminders or timers. Tap + to add one.' };
+    : filter === 'notes' ? { t: 'No reminders yet', h: 'Choose New reminder to schedule one. It will notify you and expand the island.' }
+    : { t: 'All clear', h: 'No reminders or timers. Choose New reminder to add one.' };
 
   return (
     <View style={{ flex: 1 }}>
-      <ScreenContainer contentStyle={{ paddingBottom: 96 }} header={<AppHeader icon="reminders" title="Reminders" subtitle="Notes and timers that alert you" />}>
-        <SegmentedControl style={{ marginBottom: spacing.md }} value={filter} onChange={setFilter} items={[{ k: 'all', label: 'All' }, { k: 'notes', label: 'Notes' }, { k: 'timers', label: 'Timers' }, { k: 'done', label: 'Done' }]} />
+      <ScreenContainer header={<AppHeader icon="reminders" title="Reminders" subtitle="Notes and timers that alert you" />}>
+        <SegmentedControl<Filter> style={{ marginBottom: spacing.md }} value={filter} onChange={setFilter} items={[{ k: 'all', label: 'All' }, { k: 'notes', label: 'Notes' }, { k: 'timers', label: 'Timers' }, { k: 'done', label: 'Done' }]} />
+        <PrimaryButton icon="plus" title={filter === 'timers' ? 'New timer' : 'New reminder'} onPress={() => openNew(filter === 'timers' ? 'timer' : 'note')} style={{ marginBottom: spacing.lg }} />
         {items === null ? <LoadingState /> : rows.length === 0 ? <EmptyState icon="reminders" title={empty.t} hint={empty.h} /> : rows.map((r, i) => <FadeIn key={r.key} index={i}>{r.node}</FadeIn>)}
       </ScreenContainer>
 
-      <PressableScale accessibilityRole="button" accessibilityLabel="Add reminder" onPress={() => openNew(filter === 'timers' ? 'timer' : 'note')}
-        style={{ position: 'absolute', right: layout.headerGutter, bottom: spacing.xl, width: 60, height: 60, borderRadius: 30, backgroundColor: colors.secondary, alignItems: 'center', justifyContent: 'center', shadowColor: colors.secondary, shadowOpacity: 0.6, shadowRadius: 14, shadowOffset: { width: 0, height: 4 }, elevation: 8 }}>
-        <Icon name="plus" size={28} color="#fff" strokeWidth={2.6} />
-      </PressableScale>
-
       <Sheet visible={open} onClose={close} title={editing ? 'Edit reminder' : mode === 'timer' ? 'New timer' : 'New reminder'} full>
-        {!editing && <SegmentedControl style={{ marginBottom: spacing.md }} value={mode} onChange={(m) => { setMode(m); setMsg(''); }} items={[{ k: 'note', label: 'Reminder' }, { k: 'timer', label: 'Timer' }]} />}
+        {!editing && <SegmentedControl<'note' | 'timer'> style={{ marginBottom: spacing.md }} value={mode} onChange={(m) => { setMode(m); setMsg(''); }} items={[{ k: 'note', label: 'Reminder' }, { k: 'timer', label: 'Timer' }]} />}
         {mode === 'note' ? (
           <View>
             <TextField label="Note" value={text} onChangeText={setText} placeholder="What should I remind you about?" />
             <T.Caption style={{ marginTop: spacing.sm }}>Day</T.Caption>
-            <ChipRow items={dayItems} value={day} onChange={setDay} />
+            <ChipRow<number> items={dayItems} value={day} onChange={setDay} />
             <StepperRow label="Hour" value={hh} min={0} max={23} step={1} onChange={setHh} />
             <StepperRow label="Minute" value={mm} min={0} max={55} step={5} onChange={setMm} />
             <T.Caption style={{ marginTop: spacing.sm }}>Repeat</T.Caption>
@@ -116,7 +114,7 @@ export default function Reminders() {
           <View>
             <TextField label="Label (optional)" value={tLabel} onChangeText={setTLabel} placeholder="e.g. Tea" />
             <StepperRow label="Duration" value={mins} min={1} max={180} step={5} unit=" min" onChange={setMins} />
-            <ChipRow wrap items={[1, 5, 10, 25, 45].map((m) => ({ k: m, label: `${m}m` }))} value={mins} onChange={setMins} />
+            <ChipRow<number> wrap items={[1, 5, 10, 25, 45].map((m) => ({ k: m, label: `${m}m` }))} value={mins} onChange={setMins} />
             <View style={{ height: spacing.md }} />
             {!!msg && <ErrorState text={msg} />}
             <PrimaryButton title="Start timer" icon="timer" onPress={saveTimer} />

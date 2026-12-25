@@ -2,8 +2,8 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { BackHandler } from 'react-native';
 
 /** Top-level destinations. Everything else is a pushed sub-route like "settings/overlay" and shows a back arrow. */
-export const TABS = ['home', 'reminders', 'screentime', 'health', 'device'] as const;
-export const ROOTS = [...TABS, 'wellbeing', 'settings'] as const;
+export const TABS = ['home', 'health', 'screentime', 'device', 'settings'] as const;
+export const ROOTS = [...TABS] as const;
 export type Tab = (typeof TABS)[number];
 
 type Nav = { route: string; go: (r: string) => void; back: () => void; canBack: boolean; activeTab: Tab | null };
@@ -29,6 +29,6 @@ export function NavProvider({ children }: { children: React.ReactNode }) {
     return () => sub.remove();
   }, []);
   const route = stack[stack.length - 1];
-  const value = useMemo(() => ({ route, go, back, canBack: stack.length > 1, activeTab: tabOf(route) }), [route, go, back, stack.length]);
+  const value = useMemo(() => ({ route, go, back, canBack: stack.length > 1, activeTab: tabOf(stack[0]) }), [route, go, back, stack.length, stack[0]]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

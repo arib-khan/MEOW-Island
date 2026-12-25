@@ -1,7 +1,8 @@
 import React from 'react';
 import { Alert, View } from 'react-native';
 import * as Notifications from 'expo-notifications';
-import { colors, spacing } from '../../theme/tokens';
+import { spacing } from '../../theme/tokens';
+import { useTheme } from '../../theme/theme';
 import { native } from '../../native';
 import { useHealth } from '../../health';
 import { hhmm } from '../../core/health';

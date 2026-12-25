@@ -1,15 +1,17 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Alert, View } from 'react-native';
-import { colors, spacing } from '../theme/tokens';
+import { spacing } from '../theme/tokens';
+import { useTheme } from '../theme/theme';
 import { native, usePerms } from '../native';
 import { LimitItem, useConfig } from '../config';
 import { useInstalledApps } from '../hooks/useInstalledApps';
 import { useNav } from '../nav';
-import { AppHeader, ChipRow, EmptyState, ErrorState, FadeIn, FeatureToggle, GlassCard, IconButton, PrimaryButton, ScreenContainer, SectionLabel, SecondaryButton, Sheet, StatusBadge, StepperRow, T } from '../components';
+import { AppHeader, ChipRow, EmptyState, ErrorState, FadeIn, FeatureToggle, GlassCard, IconButton, PrimaryButton, ScreenContainer, SectionLabel, SecondaryButton, Sheet, SettingRow, StatusBadge, StepperRow, T } from '../components';
 import { AppUsageCard } from '../components/AppUsageCard';
 import { PhoneScreenTimeCard } from './PhoneScreenTime';
 
 export default function ScreenTime() {
+  const { colors } = useTheme();
   const { cfg, update } = useConfig();
   const { go } = useNav();
   const perms = usePerms();
@@ -34,11 +36,12 @@ export default function ScreenTime() {
   return (
     <ScreenContainer header={<AppHeader icon="hourglass" title="Screen Time" subtitle="Track and build a healthy routine" />}>
       <FadeIn><PhoneScreenTimeCard usageAccess={perms.usage} /></FadeIn>
+      <SettingRow icon="leaf" title="Digital wellbeing" description="Short video limits and filters" onPress={() => go('wellbeing')} />
 
       <FadeIn index={1}>
         <GlassCard>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}><T.Title>Screen Time Guardian</T.Title><StatusBadge tone={perms.usage ? 'success' : 'error'} label={perms.usage ? 'Usage access on' : 'Usage access off'} /></View>
-          <T.Caption style={{ marginTop: spacing.xs }}>While you are still in an app past its daily limit the island shows 😾, expands with your usage every few minutes, and shows 😺 briefly when you leave. It only gives feedback and never blocks or closes apps. Detection can lag a few seconds because Android delivers usage events in batches.</T.Caption>
+          <T.Caption style={{ marginTop: spacing.xs }}>The island shows an alert while you’re over an app’s daily limit. It provides feedback without blocking or closing the app. Android usage updates may be delayed.</T.Caption>
           <View style={{ height: spacing.sm }} />
           <FeatureToggle icon="shield" label="Enable monitoring" value={cfg.guardEnabled} onChange={(v) => update({ guardEnabled: v })} />
           <StepperRow label="Remind every" value={cfg.remindMin} min={1} max={30} step={1} unit=" min" onChange={(v) => update({ remindMin: v })} />

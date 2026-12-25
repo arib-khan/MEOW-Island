@@ -1,24 +1,24 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, View } from 'react-native';
-import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop, Ellipse } from 'react-native-svg';
-import { colors } from '../theme/tokens';
+import Svg, { Circle, Path, Rect, Ellipse } from 'react-native-svg';
+import { useTheme } from '../theme/theme';
 import { useReduceMotion } from '../hooks/useReduceMotion';
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
 /** Circular progress ring. Animates once to the value; `children` sit in the middle. */
-export function StepProgressRing({ value, size = 220, stroke = 16, children }: { value: number; size?: number; stroke?: number; children?: React.ReactNode }) {
+export function StepProgressRing({ value, size = 220, stroke = 16, label, children }: { value: number; size?: number; stroke?: number; label?: string; children?: React.ReactNode }) {
+  const { colors } = useTheme();
   const v = Math.max(0, Math.min(1, value));
   const r = (size - stroke) / 2, c = 2 * Math.PI * r;
   const anim = useRef(new Animated.Value(0)).current;
   const reduce = useReduceMotion();
-  useEffect(() => { const a = Animated.timing(anim, { toValue: v, duration: reduce ? 0 : 900, easing: Easing.out(Easing.cubic), useNativeDriver: false }); a.start(); return () => a.stop(); }, [v, anim, reduce]);
+  useEffect(() => { const a = Animated.timing(anim, { toValue: v, duration: reduce ? 0 : 350, easing: Easing.out(Easing.cubic), useNativeDriver: false }); a.start(); return () => a.stop(); }, [v, anim, reduce]);
   return (
-    <View accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: Math.round(v * 100) }} style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
+    <View accessibilityRole="progressbar" accessibilityLabel={label} accessibilityValue={{ min: 0, max: 100, now: Math.round(v * 100) }} style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
       <Svg width={size} height={size} style={{ position: 'absolute' }}>
-        <Defs><LinearGradient id="ring" x1="0" y1="0" x2="1" y2="1"><Stop offset="0" stopColor={colors.primary} /><Stop offset="1" stopColor={colors.secondary} /></LinearGradient></Defs>
         <Circle cx={size / 2} cy={size / 2} r={r} stroke={colors.elevated} strokeWidth={stroke} fill="none" />
-        <AnimatedCircle cx={size / 2} cy={size / 2} r={r} stroke="url(#ring)" strokeWidth={stroke} fill="none" strokeLinecap="round" strokeDasharray={`${c} ${c}`}
+        <AnimatedCircle cx={size / 2} cy={size / 2} r={r} stroke={colors.primary} strokeWidth={stroke} fill="none" strokeLinecap="round" strokeDasharray={`${c} ${c}`}
           strokeDashoffset={anim.interpolate({ inputRange: [0, 1], outputRange: [c, 0] }) as any} transform={`rotate(-90 ${size / 2} ${size / 2})`} />
       </Svg>
       {children}
@@ -28,6 +28,7 @@ export function StepProgressRing({ value, size = 220, stroke = 16, children }: {
 
 /** The Meow Island cat, drawn as vector shapes (no image assets). `sleeping` closes the eyes; `headphones` adds a headset. */
 export function CatMascot({ size = 96, headphones, sleeping }: { size?: number; headphones?: boolean; sleeping?: boolean }) {
+  const { colors } = useTheme();
   const fur = '#E4D8FF', shade = '#B69AFF', ink = '#2A1B4D';
   return (
     <Svg width={size} height={size} viewBox="0 0 100 100" accessibilityLabel="Meow Island cat">
@@ -46,7 +47,8 @@ export function CatMascot({ size = 96, headphones, sleeping }: { size?: number; 
 }
 
 /** Tiny equaliser bars; animate only while `playing`. */
-export function Equalizer({ playing, bars = 9, height = 18, color = colors.primary }: { playing: boolean; bars?: number; height?: number; color?: string }) {
+export function Equalizer({ playing, bars = 9, height = 18, color }: { playing: boolean; bars?: number; height?: number; color?: string }) {
+  const { colors } = useTheme(); color = color ?? colors.primary;
   const reduce = useReduceMotion();
   const vals = useRef(Array.from({ length: bars }, () => new Animated.Value(0.35))).current;
   const [, force] = useState(0);

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Previous / next: no outline at rest, a soft pill while pressed (the buttons are 44 x 38 dp so the touch area is generous). -->
+<!-- Previous / next: no outline at rest, a soft pill while pressed (the buttons are 44 x 44 dp so the touch area is generous). -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:state_pressed="true"><shape android:shape="rectangle"><solid android:color="#2EFFFFFF"/><corners android:radius="19dp"/></shape></item>
-    <item><shape android:shape="rectangle"><solid android:color="#00FFFFFF"/><corners android:radius="19dp"/></shape></item>
+    <item android:state_pressed="true"><shape android:shape="rectangle"><solid android:color="#2EFFFFFF"/><corners android:radius="12dp"/></shape></item>
+    <item><shape android:shape="rectangle"><solid android:color="#00FFFFFF"/><corners android:radius="12dp"/></shape></item>
 </selector>

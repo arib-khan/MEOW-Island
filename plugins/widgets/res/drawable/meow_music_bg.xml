@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Music player card: deep violet-black, no border and no glow. -->
+<!-- Music player card: solid Meow Island dark surface, no border and no glow. -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-    <gradient android:angle="270" android:startColor="#FF1B1731" android:endColor="#FF0E0C1A"/>
-    <corners android:radius="28dp"/>
+    <solid android:color="#FF1B1923"/>
+    <corners android:radius="16dp"/>
 </shape>

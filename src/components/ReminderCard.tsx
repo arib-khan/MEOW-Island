@@ -1,6 +1,7 @@
 import React from 'react';
 import { View } from 'react-native';
-import { colors, radius, spacing } from '../theme/tokens';
+import { radius, spacing } from '../theme/tokens';
+import { useTheme } from '../theme/theme';
 import { Checkbox, GlassCard, IconButton, StatusBadge, T } from './Base';
 import { Icon, IconName } from './Icon';
 import { PressableScale } from './motion';
@@ -11,6 +12,7 @@ export const fmtWhen = (t: number) => new Date(t).toLocaleString(undefined, { we
 export function ReminderCard({ title, when, repeat, icon = 'note', done, urgent, onToggle, onEdit, onDelete, trailing }: {
   title: string; when: string; repeat?: string; icon?: IconName; done?: boolean; urgent?: boolean; onToggle?: () => void; onEdit?: () => void; onDelete?: () => void; trailing?: React.ReactNode;
 }) {
+  const { colors } = useTheme();
   // The edit target is only the text area; delete and the checkbox are siblings, never nested inside another button.
   const info = (
     <>

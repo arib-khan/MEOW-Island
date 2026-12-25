@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { Animated, Easing, Pressable, PressableProps, StyleProp, ViewStyle } from 'react-native';
+import { Animated, Easing, Pressable, PressableProps, StyleProp, View, ViewStyle } from 'react-native';
 import { useReduceMotion } from '../hooks/useReduceMotion';
 
 /**
@@ -11,9 +11,10 @@ import { useReduceMotion } from '../hooks/useReduceMotion';
  * of its row, or of the whole scroll area ("Pairing…", "Cancel pairing", the Grant buttons). One node cannot do that.
  */
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
-export function PressableScale({ children, style, scaleTo = 0.97, disabled, ...rest }: PressableProps & { style?: StyleProp<ViewStyle>; scaleTo?: number; children?: React.ReactNode }) {
+export function PressableScale({ children, style, scaleTo = 0.985, disabled, ...rest }: PressableProps & { style?: StyleProp<ViewStyle>; scaleTo?: number; children?: React.ReactNode }) {
   const v = useRef(new Animated.Value(1)).current;
   const reduce = useReduceMotion();
+  useEffect(() => { if (reduce) { v.stopAnimation(); v.setValue(1); } }, [reduce, v]);
   const to = (n: number) => { if (!reduce) Animated.timing(v, { toValue: n, duration: 90, easing: Easing.out(Easing.quad), useNativeDriver: true }).start(); };
   const Comp: any = AnimatedPressable;
   return (
@@ -24,15 +25,7 @@ export function PressableScale({ children, style, scaleTo = 0.97, disabled, ...r
   );
 }
 
-/** Fades and lifts its child in once on mount. `index` staggers siblings a little. */
-export function FadeIn({ children, index = 0, style }: { children: React.ReactNode; index?: number; style?: StyleProp<ViewStyle> }) {
-  const v = useRef(new Animated.Value(0)).current;
-  const reduce = useReduceMotion();
-  useEffect(() => {
-    if (reduce) { v.setValue(1); return; }
-    const a = Animated.timing(v, { toValue: 1, duration: 320, delay: Math.min(index, 8) * 45, easing: Easing.out(Easing.cubic), useNativeDriver: true });
-    a.start();
-    return () => a.stop();
-  }, [v, index, reduce]);
-  return <Animated.View style={[{ opacity: v, transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) }] }, style]}>{children}</Animated.View>;
+/** Screen transitions are already handled by the shell. Avoid staggered child animations. */
+export function FadeIn({ children, style }: { children: React.ReactNode; index?: number; style?: StyleProp<ViewStyle> }) {
+  return <View style={style}>{children}</View>;
 }

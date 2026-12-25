@@ -1,12 +1,14 @@
 import React from 'react';
 import { View } from 'react-native';
-import { colors, spacing } from '../../theme/tokens';
+import { spacing } from '../../theme/tokens';
+import { useTheme } from '../../theme/theme';
 import { useWellbeing } from '../../wellbeing';
 import { DEFAULT_TIERS, Tier } from '../../core/wellbeing';
 import { ChipRow, FeatureToggle, GlassCard, SecondaryButton, StepperRow, T, TextField } from '../../components';
 import { useWbActions, WbPage } from './shared';
 
 export default function Counter() {
+  const { colors } = useTheme();
   const { shorts, setShorts } = useWellbeing();
   const a = useWbActions();
   const c = shorts.counter;

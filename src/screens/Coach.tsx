@@ -1,6 +1,7 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import { Alert, FlatList, Linking, ScrollView, Text, View } from 'react-native';
-import { colors, radius, spacing, typography } from '../theme/tokens';
+import { radius, spacing, typography } from '../theme/tokens';
+import { useTheme } from '../theme/theme';
 import { useCoach, Msg } from '../hooks/useCoach';
 import { DISCLAIMER_LONG, DISCLAIMER_SHORT } from '../core/coach/safety';
 import {
@@ -21,6 +22,7 @@ const mb = (b: number) => `${Math.round(b / 1048576)} MB`;
 type Row = { key: string; msg: Msg; showDay: boolean };
 
 function Notice({ text, onClose }: { text: string; onClose: () => void }) {
+  const { colors } = useTheme();
   return (
     <PressableScale accessibilityRole="button" accessibilityLabel={`${text}. Dismiss`} onPress={onClose}
       style={{ flexDirection: 'row', gap: spacing.sm, alignItems: 'center', backgroundColor: colors.errorSoft, borderWidth: 1, borderColor: colors.error, borderRadius: radius.md, padding: spacing.md, marginBottom: spacing.sm }}>
@@ -32,6 +34,7 @@ function Notice({ text, onClose }: { text: string; onClose: () => void }) {
 }
 
 function DisclaimerCard() {
+  const { colors } = useTheme();
   return (
     <GlassCard elevated style={{ marginTop: spacing.md, marginBottom: spacing.sm }}>
       <View style={{ flexDirection: 'row', gap: spacing.md }}>
@@ -43,6 +46,7 @@ function DisclaimerCard() {
 }
 
 export default function Coach() {
+  const { colors } = useTheme();
   const c = useCoach();
   const [text, setText] = useState('');
   const [sheet, setSheet] = useState(false);
@@ -70,10 +74,10 @@ export default function Coach() {
   const empty = msgs.length === 0 && draft === null;
 
   const header = (
-    <AppHeader title="Meow Coach" subtitle="Offline lifestyle chat, on your phone"
+    <AppHeader title="Meow Coach" subtitle="On-device lifestyle coach"
       right={<View style={{ flexDirection: 'row', gap: spacing.sm }}>
-        <IconButton icon="sliders" label="Model settings" onPress={() => setSheet(true)} />
-        <IconButton icon="trash" label="Clear chat" disabled={msgs.length === 0} onPress={confirmClear} />
+        <IconButton icon="sliders" size={40} label="Model settings" onPress={() => setSheet(true)} />
+        <IconButton icon="trash" size={40} label="Clear chat" disabled={msgs.length === 0} onPress={confirmClear} />
       </View>} />
   );
 
@@ -111,8 +115,8 @@ export default function Coach() {
         <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: spacing.lg }}>
           <FadeIn>
             <View style={{ alignItems: 'center', marginTop: spacing.lg, marginBottom: spacing.md }}>
-              <View style={{ width: 72, height: 72, borderRadius: 36, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center' }}><Icon name="cat" size={38} color={colors.primary} /></View>
-              <T.Title style={{ marginTop: spacing.md }}>Hi, I’m Meow Coach</T.Title>
+              <View style={{ width: 48, height: 48, borderRadius: radius.md, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center' }}><Icon name="cat" size={24} color={colors.primary} /></View>
+              <T.Title style={{ marginTop: spacing.md }}>How can I help today?</T.Title>
               <T.Caption style={{ textAlign: 'center', marginTop: 4 }}>Ask me about sleep, activity, screen time, productivity and everyday habits.</T.Caption>
             </View>
             <DisclaimerCard />
@@ -122,7 +126,7 @@ export default function Coach() {
                 {SUGGESTIONS.map((s) => (
                   <PressableScale key={s} accessibilityRole="button" accessibilityLabel={s} onPress={() => submit(s)}
                     style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, backgroundColor: colors.surface, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, padding: spacing.md }}>
-                    <Icon name="sparkles" size={16} color={colors.primary} />
+                    <Icon name="message" size={16} color={colors.primary} />
                     <Text style={[typography.body, { color: colors.text, flex: 1 }]}>{s}</Text>
                   </PressableScale>
                 ))}
@@ -136,7 +140,7 @@ export default function Coach() {
           initialNumToRender={14} maxToRenderPerBatch={10} windowSize={7} removeClippedSubviews
           ListHeaderComponent={<>
             {draft ? <MessageBubble role="assistant" text={draft} /> : null}
-            {typing ? <TypingIndicator label={c.waking ? 'Waking up the cat brain…' : undefined} /> : null}
+            {typing ? <TypingIndicator label={c.waking ? 'Loading local model…' : undefined} /> : null}
           </>}
           ListFooterComponent={<>{phase !== 'ready' ? <View style={{ marginTop: spacing.md }}>{setup}</View> : null}<DisclaimerCard /></>}
           renderItem={({ item }) => (

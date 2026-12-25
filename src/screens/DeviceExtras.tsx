@@ -64,7 +64,7 @@ export function DeviceExtrasCards({ ready, openGallery }: { ready: boolean; open
   return (
     <>
       <GlassCard>
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: spacing.md }}><T.Title>Notifications on the display</T.Title><StatusBadge tone={!!n?.enabled && !!n?.access ? 'success' : n?.enabled ? 'warning' : 'muted'} label={!n?.enabled ? 'Off' : n.access ? 'On' : 'Needs access'} /></View>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: spacing.sm }}><T.Title>Notifications on the display</T.Title><StatusBadge tone={!!n?.enabled && !!n?.access ? 'success' : n?.enabled ? 'warning' : 'muted'} label={!n?.enabled ? 'Off' : n.access ? 'On' : 'Needs access'} /></View>
         <T.Caption style={{ marginTop: spacing.xs }}>Shows your newest notifications (app, title, a short preview) on the Notifications screen. They go straight from this phone to the display over Bluetooth; nothing is uploaded and nothing is saved on the display or on this phone's storage. The list is kept in memory only, holds the newest 20 for up to 6 hours, and clearing it never dismisses anything on the phone.</T.Caption>
         <FeatureToggle icon="bell" label="Show notifications on the display" value={!!n?.enabled} onChange={toggleNotifs} />
         {!!n?.enabled && !n.access && (
@@ -78,15 +78,15 @@ export function DeviceExtrasCards({ ready, openGallery }: { ready: boolean; open
       </GlassCard>
 
       <GlassCard>
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: spacing.md }}><T.Title>Music: lyrics</T.Title><StatusBadge tone={ly === 'online' ? 'success' : 'muted'} label={ly === 'online' ? 'Lyrics on' : 'Lyrics off'} /></View>
-        <T.Caption style={{ marginTop: spacing.xs }}>The Music screen shows album art, title, artist and progress from the player on this phone. Synced lyrics need an outside source: Android does not provide lyrics and the music apps have no public lyrics service, so none are scraped. You can opt in to LRCLIB (below); with it off the display says "Lyrics are off". Videos (YouTube and similar) never get lyrics. The line under the switch tells you what the last lookup answered.</T.Caption>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: spacing.sm }}><T.Title>Music: lyrics</T.Title><StatusBadge tone={ly === 'online' ? 'success' : 'muted'} label={ly === 'online' ? 'Lyrics on' : 'Lyrics off'} /></View>
+        <T.Caption style={{ marginTop: spacing.xs }}>Show synced lyrics in the music widget and on the display. This optional feature sends track details to LRCLIB to look up lyrics; video playback is excluded.</T.Caption>
         <FeatureToggle icon="music" label="Look up synced lyrics for the playing song (LRCLIB)" value={ly === 'online'} onChange={setLyrics} />
         {ly === 'online' && <T.Caption>{lyricStatus(lyInfo.state)}{lyInfo.detail ? ` (${lyInfo.detail})` : ''}</T.Caption>}
         {ly === 'online' && (
           <View style={{ marginTop: spacing.md }}>
             <T.Strong>Language of the lyrics</T.Strong>
             <T.Caption style={{ marginTop: spacing.xs }}>Hindi, Urdu and other scripts are drawn by the phone, so they show correctly on the display. If this phone cannot draw a script, the display falls back to an English translation or Latin letters by itself. You can also ask for English always (machine translation by mymemory.translated.net: only the lyric text is sent, once per song; the free service has a daily limit).</T.Caption>
-            <View style={{ flexDirection: 'row', gap: spacing.sm, marginTop: spacing.sm }}>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.sm }}>
               {lyCfg.language === 'original' ? <PrimaryButton small title="Original language" onPress={() => setLang('original')} /> : <SecondaryButton small title="Original language" onPress={() => setLang('original')} />}
               {lyCfg.language === 'english' ? <PrimaryButton small title="English" onPress={() => setLang('english')} /> : <SecondaryButton small title="English" onPress={() => setLang('english')} />}
             </View>
@@ -95,7 +95,7 @@ export function DeviceExtrasCards({ ready, openGallery }: { ready: boolean; open
             <View style={{ height: spacing.md }} />
             <T.Strong>Timing</T.Strong>
             <T.Caption style={{ marginTop: spacing.xs }}>The lines follow the song's real position. If a song's lyrics still appear too early or too late, move them here (positive = earlier). This applies to every song.</T.Caption>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: spacing.sm }}>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm, marginTop: spacing.sm }}>
               <SecondaryButton small title="− 0.1 s" onPress={() => nudge(-100)} />
               <T.Strong>{(lyCfg.offsetMs / 1000).toFixed(1)} s</T.Strong>
               <SecondaryButton small title="+ 0.1 s" onPress={() => nudge(100)} />

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { AppState, Text, View } from 'react-native';
-import { colors, spacing, typography } from '../theme/tokens';
+import { spacing, typography } from '../theme/tokens';
+import { useTheme } from '../theme/theme';
 import { dev, devx, deviceExtrasAvailable, native } from '../native';
 import { useInstalledApps } from '../hooks/useInstalledApps';
 import { EMPTY_SCREEN_TIME, GOAL_STEP_MIN, fmtDuration, goalPercent, goalText, mergeScreenTime, screenTimeStatus, stepGoal } from '../core/screentime';
@@ -12,6 +13,7 @@ import { AppUsageCard } from '../components/AppUsageCard';
  * It is the same data the display's Screen time screen shows. Only "today" is available from the native layer, so there are no 7/30-day tabs.
  */
 export function PhoneScreenTimeCard({ usageAccess }: { usageAccess: boolean }) {
+  const { colors } = useTheme();
   const [s, setS] = useState(EMPTY_SCREEN_TIME);
   const [err, setErr] = useState('');
   const [loaded, setLoaded] = useState(false);

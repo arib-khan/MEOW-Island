@@ -8,7 +8,9 @@ import { setupReminderActions, snooze } from './core/reminders';
 import { ConfigProvider } from './config';
 import { HealthProvider } from './health';
 import { WellbeingProvider } from './wellbeing';
-import { C, H, ErrorBox, Loading, Sub, useReduceMotion } from './ui';
+import { H, ErrorBox, Loading, Sub, useReduceMotion } from './ui';
+import { SystemThemeProvider, ThemeProvider, useTheme } from './theme/theme';
+import { spacing } from './theme/tokens';
 import { NavProvider, useNav } from './nav';
 import { useInsets } from './theme/insets';
 import { useKeyboardVisible } from './hooks/useKeyboard';
@@ -43,16 +45,22 @@ class Boundary extends React.Component<{ children: React.ReactNode }, { err?: Er
   static getDerivedStateFromError(err: Error) { return { err }; }
   render() {
     return this.state.err
-      ? <ScrollView style={{ flex: 1, backgroundColor: C.bg, padding: 20, paddingTop: 60 }}><H>Something went wrong</H><ErrorBox text={String(this.state.err.stack ?? this.state.err.message)} /></ScrollView>
+      ? <Failure title="Something went wrong" detail="Close and reopen Meow Island to try again." />
       : this.props.children;
   }
+}
+
+function Failure({ title, detail }: { title: string; detail: string }) {
+  const { colors, mode } = useTheme();
+  const { top } = useInsets();
+  return <ScrollView style={{ flex: 1, backgroundColor: colors.bg }} contentContainerStyle={{ padding: spacing.xl, paddingTop: top + spacing.xl }}><StatusBar barStyle={mode === 'dark' ? 'light-content' : 'dark-content'} backgroundColor={colors.bg} /><H>{title}</H><ErrorBox text={detail} /></ScrollView>;
 }
 
 /** Every route in the app. Top-level tabs come first; "a/b" routes are pushed pages with a back arrow. */
 function Gallery_() { const { back } = useNav(); return <ScreenContainer header={<AppHeader title="Photo gallery" subtitle="Send photos to your display" />}><Gallery back={back} /></ScreenContainer>; }
 const ROUTES: Record<string, React.ComponentType> = {
   home: Home, reminders: Reminders, screentime: ScreenTime, health: Health, device: Device, wellbeing: Wellbeing, settings: Settings,
-  'screentime/apps': MonitoredApps, 'device/gallery': Gallery_, coach: Coach,
+  'health/goals': Health, 'screentime/apps': MonitoredApps, 'device/gallery': Gallery_, coach: Coach,
   'wellbeing/counter': WbCounter, 'wellbeing/block': WbBlock, 'wellbeing/goal': WbGoal, 'wellbeing/adult': WbAdult, 'wellbeing/log': WbLog,
   'settings/island': IslandSettings, 'settings/position': IslandPosition, 'settings/overlay': OverlaySettings, 'settings/widgets': WidgetsSettings,
   'settings/appearance': AppearanceSettings, 'settings/notifications': NotificationsSettings, 'settings/monitoring': MonitoringSettings,
@@ -65,19 +73,20 @@ function Routed() {
   const v = useRef(new Animated.Value(1)).current;
   const reduce = useReduceMotion();
   useEffect(() => {
-    if (reduce) return;
+    if (reduce) { v.setValue(1); return; }
     v.setValue(0);
-    const a = Animated.timing(v, { toValue: 1, duration: 220, easing: Easing.out(Easing.cubic), useNativeDriver: true });
+    const a = Animated.timing(v, { toValue: 1, duration: 160, easing: Easing.out(Easing.cubic), useNativeDriver: true });
     a.start();
     return () => a.stop();
   }, [route, reduce, v]);
   const Screen = ROUTES[route] ?? Home;
-  return <Animated.View style={{ flex: 1, opacity: v, transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) }] }}><Screen /></Animated.View>;
+  return <Animated.View style={{ flex: 1, opacity: v, transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [4, 0] }) }] }}><Screen /></Animated.View>;
 }
 
 function Shell() {
+  const { colors, mode } = useTheme();
   const { top } = useInsets();
-  const { route } = useNav();
+  const { canBack } = useNav();
   const kb = useKeyboardVisible();
   useEffect(() => {
     dev.start();                      // reconnect a paired Meow Island display (does nothing if none is paired)
@@ -87,16 +96,17 @@ function Shell() {
     return () => { rec.remove(); resp.remove(); };
   }, []);
   return (
-    <View style={{ flex: 1, backgroundColor: C.bg, paddingTop: top }}>
-      <StatusBar barStyle="light-content" backgroundColor={C.bg} />
+    <View style={{ flex: 1, backgroundColor: colors.bg, paddingTop: top }}>
+      <StatusBar barStyle={mode === 'dark' ? 'light-content' : 'dark-content'} backgroundColor={colors.bg} />
       <View style={{ flex: 1 }}><Routed /></View>
       {/* the chat box gets the whole height while typing */}
-      {!(kb && route === 'coach') && <BottomNavigation />}
+      {!kb && !canBack && <BottomNavigation />}
     </View>
   );
 }
 
 function Root() {
+  const { colors, mode } = useTheme();
   const [ready, setReady] = useState(false);
   const [err, setErr] = useState('');
   useEffect(() => {
@@ -106,19 +116,20 @@ function Root() {
         await setupReminderActions();
         Notifications.setNotificationHandler({ handleNotification: async () => ({ shouldShowAlert: true, shouldPlaySound: true, shouldSetBadge: false }) });
         setReady(true);
-      } catch (e: any) { setErr(String(e?.stack ?? e)); }
+      } catch (e: any) { console.error('Meow Island startup:', e); setErr(String(e?.message ?? e)); }
     })();
   }, []);
-  if (err) return <ScrollView style={{ flex: 1, backgroundColor: C.bg, padding: 20, paddingTop: 60 }}><H>Startup failed</H><ErrorBox text={err} /></ScrollView>;
-  if (!ready) return <View style={{ flex: 1, backgroundColor: C.bg, justifyContent: 'center' }}><Loading label="Starting…" /></View>;
-  return <ConfigProvider><HealthProvider><WellbeingProvider><NavProvider><Shell /></NavProvider></WellbeingProvider></HealthProvider></ConfigProvider>;
+  if (err) return <Failure title="Could not start Meow Island" detail="Local data could not be opened. Close and reopen the app. If this persists, contact support before clearing app data." />;
+  if (!ready) return <View style={{ flex: 1, backgroundColor: colors.bg, justifyContent: 'center' }}><StatusBar barStyle={mode === 'dark' ? 'light-content' : 'dark-content'} backgroundColor={colors.bg} /><Loading label="Starting…" /></View>;
+  return <ThemeProvider><ConfigProvider><HealthProvider><WellbeingProvider><NavProvider><Shell /></NavProvider></WellbeingProvider></HealthProvider></ConfigProvider></ThemeProvider>;
 }
 
-export default function App() {
+function AppBody() {
+  const { colors } = useTheme();
   return (
     <Boundary>
       {available && nativeCurrent ? <Root /> : (
-        <ScrollView style={{ flex: 1, backgroundColor: C.bg, padding: 20, paddingTop: 60 }}>
+        <ScrollView style={{ flex: 1, backgroundColor: colors.bg, padding: 20, paddingTop: 60 }}>
           <H>{available ? 'Outdated native build' : 'Native module missing'}</H>
           <Sub>{'This APK was built without the current native code. The previous "npx expo prebuild --platform android --clean" probably failed (EBUSY: a folder was locked). Stop Gradle, close terminals/Explorer windows inside the android folder, run prebuild again from the project root, confirm it prints "Finished prebuild" with no error, then rebuild.'}</Sub>
         </ScrollView>
@@ -126,3 +137,5 @@ export default function App() {
     </Boundary>
   );
 }
+
+export default function App() { return <SystemThemeProvider><AppBody /></SystemThemeProvider>; }

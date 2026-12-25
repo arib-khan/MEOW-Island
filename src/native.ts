@@ -3,6 +3,8 @@ import { useCallback, useEffect, useState } from 'react';
 
 const N: any = NativeModules.IslandModule;
 export const available = !!N;
+/** Optional on older APKs; Android honours the user's system haptic preference. */
+export function uiHaptic() { try { N?.uiHaptic?.(); } catch { /* optional feedback */ } }
 /** False when the installed APK was built from older native code (e.g. prebuild --clean failed). */
 export const nativeCurrent = !!N && (N.nativeVersion ?? 0) >= 8;
 export const events = N ? new NativeEventEmitter(N) : (null as unknown as NativeEventEmitter);

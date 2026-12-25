@@ -1,28 +1,31 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Alert, Text, View } from 'react-native';
-import { colors, radius, spacing } from '../theme/tokens';
+import { Alert, Text, View, useWindowDimensions } from 'react-native';
+import { radius, spacing, typography } from '../theme/tokens';
+import { useTheme } from '../theme/theme';
+import { useHealth } from '../health';
+import { fmt, pct, ymd } from '../core/health';
 import { useConfig } from '../config';
 import { events, native, usePerms } from '../native';
 import { useMedia } from '../hooks/useMedia';
 import { useNav } from '../nav';
-import { AppHeader, CatMascot, DangerButton, ErrorState, FadeIn, GlassCard, Icon, IconName, PressableScale, PrimaryButton, ScreenContainer, SecondaryButton, StatusBadge, T } from '../components';
+import { AppHeader, CatMascot, ErrorState, GlassCard, Icon, IconName, PressableScale, PrimaryButton, ScreenContainer, SecondaryButton, SectionLabel, SettingRow, StatusBadge, Skeleton, T, UsageProgressBar } from '../components';
 import { IslandPreview } from '../components/IslandPreview';
 import { MusicPlayerCard } from '../components/MusicPlayerCard';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-function FeatureTile({ icon, label, state, on, onPress }: { icon: IconName; label: string; state: string; on: boolean; onPress: () => void }) {
-  return (
-    <PressableScale accessibilityRole="button" accessibilityLabel={`${label}: ${state}`} onPress={onPress} style={{ flex: 1, minHeight: 84, backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: on ? 'rgba(182,154,255,0.5)' : colors.border, alignItems: 'center', justifyContent: 'center', gap: 4, padding: spacing.sm }}>
-      <Icon name={icon} size={22} color={on ? colors.primary : colors.textMuted} />
-      <Text numberOfLines={1} style={{ color: colors.text, fontSize: 12, fontWeight: '700' }}>{label}</Text>
-      <Text style={{ color: on ? colors.success : colors.textMuted, fontSize: 11, fontWeight: '600' }}>{state}</Text>
-    </PressableScale>
-  );
+function QuickAction({ icon, label, detail, onPress }: { icon: IconName; label: string; detail: string; onPress: () => void }) {
+  return <SettingRow icon={icon} title={label} description={detail} onPress={onPress} />;
 }
 
 export default function Home() {
+  const { colors } = useTheme();
   const perms = usePerms();
+  const { cfg: health, snap } = useHealth();
+  const { width, fontScale } = useWindowDimensions();
+  const compact = width < 370 || fontScale > 1.3;
+  const [showControls, setShowControls] = useState(false);
+  const [showSetup, setShowSetup] = useState(false);
   const { cfg, update } = useConfig();
   const { go } = useNav();
   const { media, progress } = useMedia();
@@ -71,71 +74,76 @@ export default function Home() {
   const musicOn = cfg.musicEnabled && perms.listener, notifOn = cfg.notifEnabled && perms.listener, guardOn = cfg.guardEnabled && perms.usage && cfg.limits.length > 0;
   const topmostActive = (layer === 'topmost') || (cfg.layer === 'topmost' && perms.a11y);
 
+  const today = new Date();
+  const hasSteps = health.stepCounter && snap?.hasToday && snap.day === ymd(today);
+  const steps = hasSteps ? snap!.steps : null;
+  const hasWater = health.water.enabled && snap?.day === ymd(today);
+  const goal = snap?.goal ?? health.goal;
+  const stepDetail = !health.stepCounter ? 'Step counter is off' : !snap ? 'Reading sensor…' : !hasSteps ? 'No reading today' : snap.partial ? 'Partial day · measured' : 'Measured by your phone';
+  const actionList = [
+    { icon: 'music' as const, label: 'Music on island', state: !perms.listener ? 'Permission needed' : musicOn ? 'On' : 'Off', on: musicOn, act: () => perms.listener ? update({ musicEnabled: !cfg.musicEnabled }) : native.requestNotificationAccess() },
+    { icon: 'bell' as const, label: 'Notification previews', state: !perms.listener ? 'Permission needed' : notifOn ? 'On' : 'Off', on: notifOn, act: () => perms.listener ? update({ notifEnabled: !cfg.notifEnabled }) : native.requestNotificationAccess() },
+    { icon: 'hourglass' as const, label: 'App limit alerts', state: !perms.usage ? 'Permission needed' : cfg.limits.length === 0 ? 'Choose apps' : guardOn ? 'On' : 'Off', on: guardOn, act: () => !perms.usage ? native.requestUsageAccess() : cfg.limits.length === 0 ? go('screentime/apps') : update({ guardEnabled: !cfg.guardEnabled }) },
+  ];
   return (
-    <ScreenContainer header={<AppHeader title="Meow Island" subtitle="Your pocket-sized companion" left={<CatMascot size={44} />} />}>
-      <FadeIn>
-        <GlassCard elevated style={{ alignItems: 'center', paddingTop: spacing.xl }}>
-          <CatMascot size={104} headphones={!!media.playing} sleeping={!running} />
-          <View style={{ alignSelf: 'stretch', marginTop: spacing.sm }}><IslandPreview cfg={cfg} running={running} playing={!!media.playing && running} title={media.active ? media.title : undefined} /></View>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginVertical: spacing.md }}>
-            <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: running ? colors.success : colors.textMuted }} />
-            <T.Strong>{busy ? (running ? 'Stopping…' : 'Starting…') : running ? 'Island is running' : 'Island is stopped'}</T.Strong>
-          </View>
-          {!!error && <View style={{ alignSelf: 'stretch' }}><ErrorState text={error} /></View>}
-          <View style={{ alignSelf: 'stretch' }}>
-            {running ? <DangerButton title={busy ? 'Stopping…' : 'Stop island'} icon="stop" busy={busy} onPress={stop} /> : <PrimaryButton title={busy ? 'Starting…' : 'Start island'} icon="play" busy={busy} onPress={start} />}
-          </View>
-          <View style={{ flexDirection: 'row', gap: spacing.sm, alignSelf: 'stretch', marginTop: spacing.sm }}>
-            <SecondaryButton style={{ flex: 1 }} small icon="reminders" title="Add reminder" onPress={() => go('reminders')} />
-            <SecondaryButton style={{ flex: 1 }} small icon="sliders" title="Island position" onPress={() => go('settings/position')} />
-          </View>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.md, justifyContent: 'center' }}>
-            <StatusBadge tone={perms.overlay ? 'success' : 'error'} label={perms.overlay ? 'Overlay granted' : 'Overlay not granted'} />
-            <StatusBadge tone={layer === 'none' && !running ? 'muted' : topmostActive ? 'success' : cfg.layer === 'topmost' ? 'accent' : 'muted'} label={topmostActive ? 'Always on top' : cfg.layer === 'topmost' ? 'Waiting for accessibility' : 'Standard layer'} />
-          </View>
-        </GlassCard>
-      </FadeIn>
+    <ScreenContainer header={<AppHeader title="Meow Island" subtitle="A Healthier Digital You" left={<CatMascot size={36} />} />}>
+      <T.Caption>{today.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</T.Caption>
+      <Text accessibilityRole="header" style={[typography.title, { color: colors.text, marginTop: spacing.xs, marginBottom: spacing.lg }]}>Today</Text>
 
-      <FadeIn index={1}>
-        <View style={{ flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.md }}>
-          <FeatureTile icon="music" label="Music" on={musicOn} state={!perms.listener ? 'Setup' : musicOn ? 'On' : 'Off'} onPress={() => (perms.listener ? update({ musicEnabled: !cfg.musicEnabled }) : native.requestNotificationAccess())} />
-          <FeatureTile icon="bell" label="Notifs" on={notifOn} state={!perms.listener ? 'Setup' : notifOn ? 'On' : 'Off'} onPress={() => (perms.listener ? update({ notifEnabled: !cfg.notifEnabled }) : native.requestNotificationAccess())} />
-          <FeatureTile icon="hourglass" label="Screen" on={guardOn} state={!perms.usage ? 'Setup' : guardOn ? 'On' : cfg.limits.length === 0 ? 'No apps' : 'Off'} onPress={() => (!perms.usage ? native.requestUsageAccess() : cfg.limits.length === 0 ? go('screentime/apps') : update({ guardEnabled: !cfg.guardEnabled }))} />
-          <FeatureTile icon="reminders" label="Reminders" on={perms.notif} state={perms.notif ? 'On' : 'Setup'} onPress={() => go('reminders')} />
-        </View>
-      </FadeIn>
-
-      {pending.length > 0 && (
-        <FadeIn index={2}>
-          <GlassCard>
-            <T.Title>Finish setup</T.Title>
-            <T.Caption>Meow Island needs a few Android permissions. Each opens the right settings page, and the status updates when you come back.</T.Caption>
-            {pending.map((i) => (
-              <View key={i.k} style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginTop: spacing.md }}>
-                <T.Body style={{ flex: 1 }}>{i.t}</T.Body>
-                <PrimaryButton small title="Grant" style={{ flexShrink: 0 }} onPress={i.act} />
-              </View>
-            ))}
-          </GlassCard>
-        </FadeIn>
-      )}
-
-      <FadeIn index={3}>
-        <PressableScale accessibilityRole="button" accessibilityLabel="Open Meow Coach, an offline lifestyle chat" onPress={() => go('coach')}>
-          <GlassCard>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
-              <Icon name="message" size={26} color={colors.primary} />
-              <View style={{ flex: 1 }}>
-                <T.Strong>Meow Coach</T.Strong>
-                <T.Caption>Chat about sleep, activity and habits. Runs offline on your phone.</T.Caption>
-              </View>
-              <Icon name="right" size={18} color={colors.textMuted} />
-            </View>
-          </GlassCard>
+      <GlassCard style={{ padding: spacing.lg }}>
+        <PressableScale accessibilityRole="button" accessibilityLabel="View today's steps and health" onPress={() => go('health')} style={{ minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
+          <View style={{ flex: 1 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}><Icon name="steps" color={colors.primary} size={20} /><T.Strong>Steps</T.Strong></View>
+            <View style={{ marginTop: spacing.sm }}>{health.stepCounter && !snap ? <Skeleton width={104} height={32} /> : <Text style={[typography.display, { color: colors.text, fontVariant: ['tabular-nums'] }]}>{steps === null ? '—' : fmt(steps)}</Text>}</View>
+            <T.Caption>{stepDetail}</T.Caption>
+          </View>
+          <Icon name="right" size={20} color={colors.textMuted} />
         </PressableScale>
-      </FadeIn>
+        {steps !== null && health.goalEnabled && <View style={{ marginTop: spacing.md }}><UsageProgressBar value={steps} max={goal} /><T.Caption style={{ marginTop: spacing.xs }}>{fmt(goal)} step goal · {pct(steps, goal)}%</T.Caption></View>}
+        <View style={{ height: 1, backgroundColor: colors.border, marginVertical: spacing.md }} />
+        <PressableScale accessibilityRole="button" accessibilityLabel="View water reminders" onPress={() => go('health/goals')} style={{ flexDirection: 'row', alignItems: 'center', minHeight: 52, gap: spacing.md }}>
+          <Icon name="water" size={22} color={colors.primary} /><View style={{ flex: 1 }}><T.Strong>Water</T.Strong><T.Caption>{hasWater ? `${snap!.water.glasses} glasses logged today` : health.water.enabled ? 'No reading today' : 'Reminders off'}</T.Caption></View><Icon name="right" size={20} color={colors.textMuted} />
+        </PressableScale>
+      </GlassCard>
 
-      <FadeIn index={4}><MusicPlayerCard media={media} progress={progress} /></FadeIn>
+      {!perms.loading && pending.length > 0 && <GlassCard>
+        <PressableScale accessibilityRole="button" accessibilityState={{ expanded: showSetup }} accessibilityLabel="Review setup permissions" onPress={() => setShowSetup(v => !v)} style={{ flexDirection: 'row', minHeight: 48, alignItems: 'center', gap: spacing.md }}>
+          <Icon name="shield" size={22} color={colors.warning} /><View style={{ flex: 1 }}><T.Strong>Finish setup</T.Strong><T.Caption>{pending.length} permission{pending.length === 1 ? '' : 's'} to review</T.Caption></View><Icon name="right" size={18} color={colors.textMuted} />
+        </PressableScale>
+        {showSetup && <View style={{ marginTop: spacing.md, gap: spacing.md }}>
+          <T.Caption>Enable only the features you want. Permissions can be changed at any time.</T.Caption>
+          {pending.map(i => <View key={i.k} style={{ flexDirection: compact ? 'column' : 'row', alignItems: compact ? 'stretch' : 'center', gap: spacing.sm }}><T.Body style={{ flex: 1 }}>{i.t}</T.Body><PrimaryButton small title="Grant" style={{ flexShrink: 0 }} onPress={i.act} /></View>)}
+          <SecondaryButton title="All permissions" onPress={() => go('settings/permissions')} />
+        </View>}
+      </GlassCard>}
+
+      <SectionLabel>Daily tools</SectionLabel>
+      <QuickAction icon="reminders" label="Reminders & timers" detail="Stay on top of your day" onPress={() => go('reminders')} />
+      <QuickAction icon="leaf" label="Digital wellbeing" detail="Manage short videos and screen habits" onPress={() => go('wellbeing')} />
+      <QuickAction icon="message" label="Meow Coach" detail="Private guidance on your phone" onPress={() => go('coach')} />
+
+      <SectionLabel>Island</SectionLabel>
+      <GlassCard>
+        <View style={{ flexDirection: 'row', gap: spacing.md, alignItems: 'center' }}>
+          <Icon name="cat" size={26} color={colors.primary} />
+          <View style={{ flex: 1 }}><T.Title>Floating island</T.Title><T.Caption>{topmostActive ? 'Always on top' : cfg.layer === 'topmost' ? 'Standard layer until accessibility is enabled' : 'Standard layer'}</T.Caption></View>
+          <StatusBadge tone={running ? 'success' : 'muted'} label={busy ? 'Working…' : running ? 'Running' : 'Stopped'} />
+        </View>
+        <View style={{ marginVertical: spacing.md }}><IslandPreview cfg={cfg} running={running} playing={!!media.playing && running} title={media.active ? media.title : undefined} /></View>
+        {!!error && <ErrorState text={error} />}
+        {running ? <SecondaryButton title={busy ? 'Stopping…' : 'Stop island'} icon="stop" busy={busy} onPress={stop} /> : <PrimaryButton title={busy ? 'Starting…' : 'Start island'} icon="play" busy={busy} onPress={start} />}
+        <View style={{ flexDirection: compact ? 'column' : 'row', gap: spacing.sm, marginTop: spacing.sm }}>
+          <SecondaryButton style={{ flex: 1 }} small icon="sliders" title="Position" onPress={() => go('settings/position')} />
+          <SecondaryButton style={{ flex: 1 }} small title={showControls ? 'Hide controls' : 'Island controls'} onPress={() => setShowControls(v => !v)} />
+        </View>
+        {showControls && <View style={{ marginTop: spacing.md, gap: spacing.xs }}>
+          {actionList.map(a => <SettingRow key={a.label} icon={a.icon} title={a.label} description={a.state} trailing={<StatusBadge tone={a.on ? 'success' : 'muted'} label={a.state} dot={false} />} onPress={a.act} />)}
+          <SecondaryButton title="Island settings" onPress={() => go('settings/island')} />
+        </View>}
+      </GlassCard>
+
+      <SectionLabel>Media</SectionLabel>
+      <MusicPlayerCard media={media} progress={progress} permission={perms.listener} />
     </ScreenContainer>
   );
 }

@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { Text, View } from 'react-native';
-import { colors, spacing } from '../theme/tokens';
+import { spacing } from '../theme/tokens';
+import { useTheme } from '../theme/theme';
 import { Config, useConfig } from '../config';
 import { useNav } from '../nav';
 import { AppHeader, ChipRow, GlassCard, PrimaryButton, ScreenContainer, SecondaryButton, SegmentedControl, Slider, T } from '../components';
@@ -11,6 +12,7 @@ type Draft = Pick<Config, 'fx' | 'fy' | 'w' | 'posArea'>;
 
 /** Miniature phone: drag the pill to place the island. fx/fy are 0..1 fractions of the allowed range (same maths as before). */
 function PositionPreview({ cfg, draft, setDraft }: { cfg: Config; draft: Draft; setDraft: (p: Partial<Draft>) => void }) {
+  const { colors } = useTheme();
   const PW = 190, PH = 330, scale = PW / SCREEN_DP;
   const pw = Math.min(PW - 8, draft.w * scale), ph = Math.max(10, cfg.h * scale);
   const band = 26;

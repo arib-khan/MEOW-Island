@@ -10,6 +10,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
+import android.view.HapticFeedbackConstants
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.facebook.react.ReactPackage
@@ -44,6 +45,14 @@ class IslandModule(private val ctx: ReactApplicationContext) : ReactContextBaseJ
 
     @ReactMethod fun addListener(eventName: String) { }
     @ReactMethod fun removeListeners(count: Int) { }
+
+    /** Uses Android's own touch feedback settings; no vibration permission or background work. */
+    @ReactMethod fun uiHaptic() {
+        val activity = currentActivity ?: return
+        activity.runOnUiThread {
+            activity.window?.decorView?.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+        }
+    }
 
     private fun open(i: Intent) { i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); ctx.startActivity(i) }
     private fun pkgUri() = Uri.parse("package:" + ctx.packageName)

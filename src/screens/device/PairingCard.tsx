@@ -1,19 +1,21 @@
 import React from 'react';
 import { View } from 'react-native';
-import { colors, spacing } from '../../theme/tokens';
+import { spacing } from '../../theme/tokens';
+import { useTheme } from '../../theme/theme';
 import { dev } from '../../native';
 import { DeviceState, Found, signalBars } from '../../core/device';
 import { ErrorState, GlassCard, LoadingState, PrimaryButton, SecondaryButton, StatusBadge, T } from '../../components';
 
-const Step = ({ n, children }: { n: number; children: React.ReactNode }) => (
+const Step = ({ n, children }: { n: number; children: React.ReactNode }) => { const { colors } = useTheme();  return (
   <View style={{ flexDirection: 'row', gap: spacing.md, marginTop: spacing.sm, alignItems: 'flex-start' }}>
     <View style={{ width: 26, height: 26, borderRadius: 13, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center' }}><T.Strong style={{ color: colors.primary, fontSize: 13, lineHeight: 18 }}>{n}</T.Strong></View>
     <T.Body style={{ flex: 1 }}>{children}</T.Body>
   </View>
-);
+); };
 
 /** Add-device flow: instructions, scan, results, pair. Shown only while no display is paired. */
 export function PairingCard({ d, found, scan, act, allow }: { d: DeviceState; found: Found[]; scan: () => Promise<boolean>; act: (name: string, fn: () => Promise<any>) => void; allow?: () => Promise<boolean> }) {
+  const { colors } = useTheme();
   return (
     <GlassCard>
       <T.Title>Add device</T.Title>

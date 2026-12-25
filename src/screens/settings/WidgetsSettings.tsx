@@ -1,5 +1,7 @@
 import React from 'react';
 import { Alert } from 'react-native';
+import { useTheme } from '../../theme/theme';
+import { spacing } from '../../theme/tokens';
 import { native } from '../../native';
 import { SettingRow, T } from '../../components';
 import type { IconName } from '../../components';
@@ -15,6 +17,7 @@ const WIDGETS: { kind: Kind; icon: IconName; title: string; desc: string }[] = [
 ];
 
 export default function WidgetsSettings() {
+  const { colors } = useTheme();
   const pin = async (kind: Kind) => {
     try {
       const ok = await native.pinWidget(kind);
@@ -23,9 +26,9 @@ export default function WidgetsSettings() {
   };
   return (
     <SettingsPage title="Home screen widgets" subtitle="Add clocks, steps and more">
-      <T.Caption style={{ marginBottom: 12 }}>Tap a widget to add it. Your launcher will ask where to place it. You can also long-press the home screen, tap Widgets and pick Meow Island.</T.Caption>
-      {WIDGETS.map((w) => <SettingRow key={w.kind} icon={w.icon} title={w.title} description={w.desc} onPress={() => pin(w.kind)} trailing={<T.Strong style={{ color: '#B69AFF' }}>Add</T.Strong>} />)}
-      <T.Caption style={{ marginTop: 8 }}>The clocks tick on their own. The heatmap and the Step goals card show your own step data and stay empty, with a prompt, until you turn on the matching features in Health. Adding a widget never starts any tracking. Date, battery and steps lines refresh about every 30 minutes (the heatmap more often while steps change).</T.Caption>
+      <T.Caption style={{ marginBottom: spacing.md }}>Tap a widget to add it. Your launcher will ask where to place it. You can also long-press the home screen, tap Widgets and pick Meow Island.</T.Caption>
+      {WIDGETS.map((w) => <SettingRow key={w.kind} icon={w.icon} title={w.title} description={w.desc} onPress={() => pin(w.kind)} trailing={<T.Strong style={{ color: colors.primary }}>Add</T.Strong>} />)}
+      <T.Caption style={{ marginTop: spacing.sm }}>The clocks tick on their own. The heatmap and the Step goals card show your own step data and stay empty, with a prompt, until you turn on the matching features in Health. Adding a widget never starts any tracking. Date, battery and steps lines refresh about every 30 minutes (the heatmap more often while steps change).</T.Caption>
     </SettingsPage>
   );
 }

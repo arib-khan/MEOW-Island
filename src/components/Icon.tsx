@@ -4,7 +4,7 @@ import {
   Layers, LayoutGrid, Brush, ChartColumn, Info, Search, Check, Plus, Minus, X, Pencil, Trash2, RefreshCw, Unlink, Clock, Footprints, Image, Target, Droplets, Shield, Wifi,
   Timer, Cat, Flame, TriangleAlert, Lock, Film, SlidersHorizontal, Coffee, Moon, Eye, ShieldOff, Bug, FileText, Ban, ListChecks, StickyNote, CircleCheck, Zap, Battery, Sparkles, Radio, Link, MessageCircle, SendHorizontal, Phone,
 } from 'lucide-react-native';
-import { colors } from '../theme/tokens';
+import { useTheme } from '../theme/theme';
 
 const MAP = {
   home: House, reminders: AlarmClock, bell: Bell, hourglass: Hourglass, heart: Heart, bluetooth: Bluetooth, leaf: Leaf, settings: Settings, right: ChevronRight, left: ChevronLeft,
@@ -16,7 +16,8 @@ const MAP = {
 } as const;
 export type IconName = keyof typeof MAP;
 
-export function Icon({ name, size = 20, color = colors.text, strokeWidth = 2 }: { name: IconName; size?: number; color?: string; strokeWidth?: number }) {
+export function Icon({ name, size = 20, color, strokeWidth = 2 }: { name: IconName; size?: number; color?: string; strokeWidth?: number }) {
+  const { colors } = useTheme(); color = color ?? colors.text;
   const C = MAP[name];
   return <C size={size} color={color} strokeWidth={strokeWidth} />;
 }

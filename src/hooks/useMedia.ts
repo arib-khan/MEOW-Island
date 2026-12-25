@@ -9,10 +9,14 @@ export function useMedia(tickMs = 1000) {
   useEffect(() => {
     native.getMedia().then((x) => { setM(x); setStamp(Date.now()); }).catch(() => {});
     const sub = events.addListener('media', (x: Media) => { setM(x); setStamp(Date.now()); });
-    const id = setInterval(() => tick((n) => n + 1), tickMs);
-    return () => { sub.remove(); clearInterval(id); };
-  }, [tickMs]);
+    return () => sub.remove();
+  }, []);
+  useEffect(() => {
+    if (!m.active || !m.playing) return;
+    const id = setInterval(() => tick(n => n + 1), tickMs);
+    return () => clearInterval(id);
+  }, [m.active, m.playing, tickMs]);
   const pos = (m.position ?? 0) + (m.playing ? Date.now() - stamp : 0);
-  const progress = m.duration ? Math.min(1, pos / m.duration) : 0;
+  const progress = m.duration ? Math.max(0, Math.min(1, pos / m.duration)) : 0;
   return { media: m, progress };
 }

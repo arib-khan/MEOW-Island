@@ -149,8 +149,8 @@ object MeowMusic {
         v.setContentDescription(rid(ctx, "id", "meow_bar"), "Progress " + MusicProgress.fmt(now) + " of " + MusicProgress.fmt(s.dur))
     }
 
-    private val SUNG = 0xFFC58BFF.toInt()          // the part of the current line that has been sung
-    private val LINE_STATUS = 0xFF8F86C8.toInt()    // "Lyrics are off" and the like
+    private val SUNG = 0xFFBEA7FF.toInt()          // the part of the current line that has been sung
+    private val LINE_STATUS = 0xFFB4AEBF.toInt()    // "Lyrics are off" and the like
 
     /**
      * Previous / current / next lyric line. The current line is highlighted word by word up to the song's position. Plain TextViews, so every script

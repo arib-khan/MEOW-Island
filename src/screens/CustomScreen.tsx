@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, AppState, Image, Pressable, Text, TextInput, View, useWindowDimensions } from 'react-native';
-import { Btn, C, Card, Chip, ErrorBox, H, Sub, Toggle } from '../ui';
+import { Btn, Card, Chip, ErrorBox, H, Sub, Toggle } from '../ui';
+import { useLegacyColors } from '../theme/theme';
 import { dev, devEvents, devx, deviceExtrasAvailable, Library, ScreenEntry } from '../native';
 import { useDevice } from '../device';
 import { b64decode, b64encode, sizeLabel, transferEstimateSeconds } from '../core/customscreen';
@@ -25,6 +26,7 @@ const FPS = [1, 2, 5, 10, MAX_FPS];
 const DURATIONS: [string, number][] = [['Auto', 0], ['2 s', 2000], ['4 s', 4000], ['8 s', 8000], ['12 s', 12000], ['20 s', 20000]];
 
 function Seg({ label, options, value, onChange }: { label: string; options: [string, any][]; value: any; onChange: (v: any) => void }) {
+  const C = useLegacyColors();
   return (
     <View style={{ marginTop: 10 }}>
       <Text style={{ color: C.sub, fontSize: 12, marginBottom: 6 }}>{label}</Text>
@@ -46,6 +48,7 @@ function Seg({ label, options, value, onChange }: { label: string; options: [str
  * Everything stays on this phone and travels over the existing Bluetooth link.
  */
 export default function CustomScreen({ back }: { back: () => void }) {
+  const C = useLegacyColors();
   const { state: d } = useDevice();
   const { width } = useWindowDimensions();
   const [lib, setLib] = useState<Library | null>(null);
