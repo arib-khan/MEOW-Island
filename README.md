@@ -1,229 +1,117 @@
-# 🐱 Meow Island
+<h1 align="center">Meow Island</h1>
 
-<div align="center">
-  
-  <h3>A tiny floating island. A little cat energy. More control over your Android.</h3>
-  
-  <p>
-    <a href="https://github.com/arib-khan/MEOW-Island/stargazers"><img src="https://img.shields.io/github/stars/arib-khan/MEOW-Island?style=for-the-badge&color=ba8cff" alt="GitHub stars"></a>
-    <a href="https://github.com/arib-khan/MEOW-Island/forks"><img src="https://img.shields.io/github/forks/arib-khan/MEOW-Island?style=for-the-badge" alt="GitHub forks"></a>
-    <a href="https://github.com/arib-khan/MEOW-Island/issues"><img src="https://img.shields.io/github/issues/arib-khan/MEOW-Island?style=for-the-badge" alt="GitHub issues"></a>
-    <img src="https://img.shields.io/badge/platform-Android-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android">
-    <img src="https://img.shields.io/badge/status-early%20development-orange?style=for-the-badge" alt="Early development">
-  </p>
+<p align="center"><strong>Now playing, reminders, and notifications in a cat-inspired floating island for Android.</strong></p>
 
-  **Meow Island is an early-stage Android app exploring a customizable floating island for quick, glanceable controls and useful updates.**
+<p align="center">
+  <img src="https://img.shields.io/badge/Android-3DDC84?style=flat-square&amp;logo=android&amp;logoColor=102019" alt="Android">
+  <img src="https://img.shields.io/badge/Expo_52-252030?style=flat-square&amp;logo=expo&amp;logoColor=white" alt="Expo SDK 52">
+  <img src="https://img.shields.io/badge/ESP32-optional-B69AFF?style=flat-square" alt="Optional ESP32 display">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-PolyForm_Noncommercial_1.0.0-FFA0C8?style=flat-square" alt="PolyForm Noncommercial License 1.0.0"></a>
+</p>
 
-  [Explore the repository](https://github.com/arib-khan/MEOW-Island) · [Report a bug](https://github.com/arib-khan/MEOW-Island/issues) · [Request a feature](https://github.com/arib-khan/MEOW-Island/issues)
+<p align="center">
+  <a href="#see-it-in-action">Demo</a> ·
+  <a href="#what-it-does">Features</a> ·
+  <a href="#run-on-android">Setup</a> ·
+  <a href="#optional-esp32-display">ESP32 display</a> ·
+  <a href="https://meow-island.tech">Project website</a>
+</p>
 
-</div>
+![Meow Island product illustration showing the Android app and the optional ESP32 clock display](docs/readme/product.png)
 
----
+## See it in action
+
+Play a track in a compatible Android media app. Meow Island shows the track in a compact pill over your current app. Tap the pill to expand the playback controls, then pause without switching apps.
+
+![Animated mockup showing the island expand from a compact track title into playback controls, then pause](docs/readme/island-demo.gif)
+
+*The phone visuals are illustrated previews using sample data. The ESP32 previews below use the firmware’s own screen renders.*
+
+## What it does
+
+| Feature | What you can do |
+| --- | --- |
+| **Floating island** | Adjust its position and size, show or hide the cat ears, and tap to expand or collapse it. |
+| **Music and widgets** | View the active track and artwork, control compatible Android media sessions, and add a home-screen music widget. [Music](docs/MUSIC.md) · [Widget](docs/MUSIC_WIDGET.md) |
+| **Notifications, reminders, and timers** | Glance at notification previews, schedule reminders, and start or cancel a countdown. |
+| **Screen Time Guardian** | Set daily limits for chosen apps and get cat reactions and repeat reminders when you go over. |
+| **Health and wellbeing** | Track steps and water intake, set goals, and enable optional Reels or Shorts limits and website filtering. [Health](docs/HEALTH.md) · [Wellbeing](docs/WELLBEING.md) |
+| **Meow Coach** | Chat about habits and routines with an on-device model after importing the model file. [Coach setup](docs/COACH.md) |
 
 > [!NOTE]
-> **This is a very early, actively developing project.** Some features are implemented in source code but have not yet been fully tested on a physical Android device. Expect bugs, incomplete behavior, and platform-specific limitations. Please read the [known limitations](#-current-status--known-limitations) before trying it.
+> Meow Island is in early development. Overlay behavior, media controls, and background reliability still need broader physical-device testing. Full-screen hiding is best-effort, and screen-time updates can arrive late.
 
-## ✨ What is Meow Island?
+## Run on Android
 
-Meow Island is a cat-inspired floating interface for Android, designed to keep useful information and quick actions close without constantly switching between apps.
+You’ll need **Node.js 20+**, **JDK 17**, **Android Studio with the Android SDK and platform-tools**, and an Android phone with USB debugging enabled or an emulator. A physical phone is recommended for testing overlay, media, usage access, and Bluetooth features.
 
-The goal is simple: make a compact, customizable island that can surface music controls, reminders, timers, notifications, and screen-time feedback—wrapped in a playful, polished UI.
+```sh
+git clone https://github.com/arib-khan/MEOW-Island.git
+cd MEOW-Island
+npm install
+npm run prebuild
+npm run android
+```
 
-## 🐾 Features
+The build uses Expo SDK 52, React Native, TypeScript, and native Kotlin services. The Expo config plugin wires those services into the Android build, so use the native app instead of Expo Go.
 
-| Feature | What it aims to do | Status |
-|---|---|---|
-| **Customizable floating island** | Show a compact pill above other apps; adjust position and size, with saved settings | Implemented in source; device testing pending |
-| **Drag-to-position editor** | Move the island, use position controls/presets, and reset its location | Implemented in source; device testing pending |
-| **Music controls** | Show media information and artwork; control previous, play/pause, and next when supported by the active media session | Implemented in source; player/device testing pending |
-| **Universal music detection** | One provider-independent model for any app that publishes an Android media session (Spotify, Amazon Music, Apple Music, Tidal, Deezer, local players, YouTube) | Implemented in source; multi-provider testing pending |
-| **Lyrics & cached artwork** | Opt-in LRCLIB → lyrics.ovh fallback, version-aware matching, synced or plain lyrics, phone-rendered multilingual/RTL lyric mask, persistent album-art cache and an art CRC that skips repeat transfers | Implemented in source; provider/device testing pending |
-| **YouTube display** | Thumbnail, title, duration and a bottom progress bar; no caption or lyrics extraction | Implemented in source; device testing pending |
-| **Animated music artwork** | Rotate artwork while playback is active and stop when playback pauses | Implemented in source; device testing pending |
-| **Screen Time Guardian** | Choose installed apps, configure daily limits, and show cat reactions when a limit is exceeded or when you leave the app | Implemented in source; usage-access testing pending |
-| **Repeat limit reminders** | Remind you at a configurable interval (default: five minutes) while an app remains over its limit | Implemented in source; timing/foreground-service testing pending |
-| **Reminders** | Schedule reminders and surface them through the island and notifications | Present in project; end-to-end testing pending |
-| **Timers** | Run countdown timers and show timer state on the island | Basic start/cancel flow; pause/resume not implemented |
-| **Notification previews** | Surface notification content when Notification Access is granted | Implemented in source; device testing pending |
-| **Hide for full-screen video** | Attempt to hide the island during supported full-screen playback scenarios | Best-effort heuristic; not universally reliable |
-| **Meow Coach (offline AI chat)** | Chat about sleep, activity, screen time and habits with Gemma 3 1B (INT4) running fully on the phone; no account or API key. General lifestyle information only, with built-in emergency and medical-advice safeguards. See [`docs/COACH.md`](docs/COACH.md) | Implemented in source; not yet built or device-tested; needs a one-time model file |
-| **Cat-inspired look** | Dark UI, cat ears, and expressive 😾 / 😺 feedback | Included in current design |
+Open **Home** in Meow Island, grant the Android access you need, then tap **Start island**.
 
-**Feature status is intentionally conservative:** source-code implementation is not the same as a verified, reliable feature on every device.
+| Android access | Enables |
+| --- | --- |
+| **Display over other apps** | The standard floating island |
+| **Notification access** | Music detection and controls, notification previews, and reminder previews on the island |
+| **Usage access** | Screen Time Guardian and full-screen hiding |
+| **Notifications** | Android reminder notifications |
+| **Nearby devices** | Pairing with the optional ESP32 display on Android 12+ |
 
-## 🎬 Vision
+<details>
+<summary><strong>Build a local release APK</strong></summary>
 
-Meow Island is being developed around a few principles:
-
-- **Useful at a glance:** keep the island compact until something needs attention.
-- **Your screen, your setup:** personalize its position and dimensions.
-- **Playful, not distracting:** use cat expressions and smooth motion with restraint.
-- **Native where necessary:** use Android services and APIs for system-level capabilities.
-- **Transparent about limitations:** respect Android permissions and platform restrictions.
-
-## 🧰 Tech Stack
-
-- **React Native + Expo**
-- **TypeScript**
-- **Kotlin** for Android-specific integration
-- **Android WindowManager overlay** for the floating island
-- **Android media sessions** for playback metadata and supported controls
-- **Notification Listener** for notification access
-- **UsageStatsManager** for screen-time tracking
-- **Expo config plugin** to integrate the native Android components
-
-The Android application ID is currently `com.smartisland.app`. It has been kept unchanged to support updating an existing installation.
-
-## 🚀 Getting Started
-
-Meow Island is currently source-first. A successful build and correct behavior on a physical device still need to be verified in your environment.
-
-### Prerequisites
-
-- Node.js 20 or newer
-- JDK 17
-- Android Studio and Android SDK (including platform/build tools)
-- An Android phone or emulator; a physical phone is recommended for overlay, media-session, notification, and usage-access testing
-
-### Set up
-
-1. Clone the repository:
-
-   ```bash
-   git clone https://github.com/arib-khan/MEOW-Island.git
-   cd MEOW-Island
-   ```
-
-2. Install dependencies:
-
-   ```bash
-   npm install
-   ```
-
-3. Generate the Android native project:
-
-   ```bash
-   npx expo prebuild --platform android --clean
-   ```
-
-4. Run on a connected Android device:
-
-   ```bash
-   npx expo run:android
-   ```
-
-For detailed Windows instructions, Gradle build commands, first-run permissions, and troubleshooting, see **[`docs/SETUP.md`](docs/SETUP.md)**.
-
-### Build an APK
-
-On Windows PowerShell:
+After prebuild, run this from the repository root in PowerShell.
 
 ```powershell
 cd android
 .\gradlew.bat assembleRelease
 ```
 
-On macOS/Linux:
+On macOS or Linux, run the following commands.
 
-```bash
+```sh
 cd android
 ./gradlew assembleRelease
 ```
 
-If the build succeeds, the APK is normally generated at:
+The APK is normally written to `android/app/build/outputs/apk/release/app-release.apk`. Configure your own signing key for distribution. See the [setup guide](docs/SETUP.md) for SDK configuration and build troubleshooting.
 
-```text
-android/app/build/outputs/apk/release/app-release.apk
-```
+</details>
 
-The setup guide notes that the default release build may use a debug signing key. **Do not treat that as a production release configuration.** Configure a proper signing key before distributing a public release.
+## Optional ESP32 display
 
-## 🔐 First-run permissions
+Pair an **ESP32 DevKit V1** and a **240 × 320 ST7789 TFT** over Bluetooth Low Energy. The display cycles through a clock, step goals, now playing, screen time, notifications, and a photo slideshow. The clock can use time sent from the phone over Bluetooth with Wi-Fi turned off.
 
-Meow Island uses Android special access for its system-level features. Grant only the permissions needed for the features you want to use.
+![Firmware renders with sample data showing the ESP32 clock, step goals, and notifications screens](docs/readme/display-screens.png)
 
-1. **Notifications** — for reminder notifications.
-2. **Display over other apps** — required for the floating island.
-3. **Notification Access** — needed for notification previews and access to media-session information exposed through Android.
-4. **Usage Access** — needed for Screen Time Guardian.
+1. Wire the display and flash the sketch using the [firmware guide](firmware/README.md).
+2. In the app, open **Settings → Device settings → Find my display**.
+3. Select the display and enter the six-digit code from its screen in Android’s pairing dialog.
 
-After granting access, return to Meow Island and refresh permission status if prompted. Some Android versions and manufacturers add extra restrictions for sideloaded apps or background services.
+[Pairing help](docs/PAIRING.md) · [Display integration](docs/DEVICE.md) · [Photo gallery](docs/PHOTO_GALLERY.md) · [Lyrics](docs/LYRICS.md) · [3D-printable enclosure files](meow-island-website/public/models)
 
-## ⚠️ Current Status & Known Limitations
+## Development and contributing
 
-Meow Island is in an early development stage, and the following limitations are known:
+| Path | What lives there |
+| --- | --- |
+| [`src/`](src) | React Native screens, components, and app logic |
+| [`plugins/`](plugins) | Expo config plugin and native Kotlin code |
+| [`firmware/`](firmware) | ESP32 sketch, display rendering, and host tests |
+| [`meow-island-website/`](meow-island-website) | Next.js project website |
+| [`tests/`](tests) | Automated tests for app logic and native components |
 
-- **Physical-device testing is incomplete.** Overlay positioning, touch handling, music controls, screen-time behavior, and background reliability still need systematic testing.
-- **Full-screen video detection is best-effort.** Android does not expose one universal full-screen-video callback for every app. Portrait video, Shorts/Reels, and different system-bar behaviors may not be detected reliably.
-- **Screen-time updates can be delayed.** Android usage events may arrive in batches. Reminder timing is not guaranteed to be exact.
-- **Background behavior varies by device.** Battery optimization and manufacturer-specific task management may stop the island service. Force-stopping the app or revoking permissions also affects behavior.
-- **Timers are basic.** Pause/resume controls are not implemented in the current version.
-- **Lyrics depend on public databases.** LRCLIB and lyrics.ovh do not cover every song, language or version; lyrics.ovh is plain-text only and cannot verify versions, so version-marked titles are deliberately not sent to it. Video apps (YouTube and streaming video) never get lyrics.
-- **Artwork crosses Bluetooth.** Cached covers and covers the display already holds appear immediately; the first transfer of a new 80x80 cover is bounded by the BLE link. The display keeps one cover in RAM, not a multi-cover cache.
-- **Design scope is still evolving.** The current interface is dark-theme focused; some polish and setup flows may remain incomplete.
-- **An APK is not provided by this README.** Build it locally using the setup guide, and verify the resulting build before installing or sharing it.
+Run the app logic tests with `npm test`. For firmware host tests, see the [firmware guide](firmware/README.md#tests-that-run-on-a-computer).
 
-These limitations will be updated as features are tested and improved.
+Bug reports and focused contributions are welcome. For Android bugs, include your phone model, Android version, steps to reproduce, and what you expected to happen. For display issues, include the firmware version and connection log if available. [Open an issue](https://github.com/arib-khan/MEOW-Island/issues)
 
-## 🧪 Testing Checklist
+## License
 
-Testing contributions and device reports are especially helpful. When testing, include your Android version and phone model.
-
-- [ ] Island appears over other apps after the required permission is granted.
-- [ ] Dragging and saved position work after restarting the app.
-- [ ] Island respects screen edges, display cutouts, and navigation mode.
-- [ ] Music metadata updates and supported playback controls affect the real media session.
-- [ ] Artwork rotation follows playback state.
-- [ ] Notification previews work when access is granted.
-- [ ] Screen-time limit behavior updates when entering and leaving a monitored app.
-- [ ] Repeated screen-time reminders show current usage and the configured limit.
-- [ ] Reminders and timers continue to behave as expected when the app is backgrounded.
-- [ ] Full-screen video hiding works on the tested video app and device.
-
-## 🛣️ Roadmap
-
-- [ ] Verify builds and native behavior on physical Android devices.
-- [ ] Improve overlay positioning and interaction across screen sizes and navigation modes.
-- [ ] Validate media-session behavior with multiple music apps.
-- [ ] Improve screen-time tracking, reminder timing, and lifecycle recovery.
-- [ ] Test full-screen detection across popular video apps and document compatibility.
-- [ ] Refine onboarding, accessibility, and error states.
-- [ ] Prepare a reproducible release build and release checklist.
-
-## 🤝 Contributing
-
-Contributions, ideas, bug reports, and constructive feedback are welcome—especially while the project is still young.
-
-1. Check existing [issues](https://github.com/arib-khan/MEOW-Island/issues) before opening a new one.
-2. For bugs, include steps to reproduce, expected vs. actual behavior, Android version, and device model.
-3. For feature ideas, explain the user problem the idea would solve.
-4. For code changes, keep the scope focused and test the affected behavior when possible.
-
-If you are planning a larger change, opening an issue first can help align on the approach.
-
-## ⭐ Support the Project
-
-Meow Island is at a **very early stage**, and there is a lot left to improve.
-
-- ⭐ **Star the repository** if the idea interests you.
-- 🐛 Report bugs and share what does not work on your device.
-- 💡 Suggest features and UX improvements.
-- 🔀 Contribute code or documentation if you would like to help build it.
-
-**A star is a small gesture that helps an early project get noticed. Thank you for checking it out!**
-
-## 📄 License
-
-Meow Island is released under the [PolyForm Noncommercial License 1.0.0](LICENSE). You may use, study, modify and share it for **non-commercial purposes** (personal use, learning, research, hobby projects, and use by charitable, educational or public-safety organisations). **Commercial use is not permitted** without a separate written licence from the author. See the [`LICENSE`](LICENSE) file for the complete text and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) for third-party material that keeps its own licence.
-
-Versions of Meow Island that were already published under the MIT License before this change remain available under the MIT License to those who received them; this licence applies to the project from now on.
-
----
-
-<div align="center">
-
-  **Made with 🐾 and lots of iteration.**
-
-  [⭐ Star Meow Island](https://github.com/arib-khan/MEOW-Island/stargazers) · [🐛 Report an issue](https://github.com/arib-khan/MEOW-Island/issues)
-
-</div>
+Meow Island is licensed under the **PolyForm Noncommercial License 1.0.0**. Commercial use requires a separate license from the author. See the [license](LICENSE) and [third-party notices](THIRD_PARTY_NOTICES.md) for details. Versions previously published under the MIT License remain available under that license to their original recipients.
